@@ -18,7 +18,7 @@
  *
  * Search aggregations identify a producer or an author by a hash, a UUID or a
  * prefixed key such as `managed_by:structure:{id}`. These helpers recognise
- * such keys, strip their prefix and look a readable label up by key.
+ * such keys and strip their prefix.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -60,32 +60,4 @@ export function normalizePersonKey(key: string): string {
   const prefixed =
     /^(?:authored_by:|designed_by:|reviewed_by:)?person:(.+)$/i.exec(text);
   return (prefixed ? prefixed[1] : text).trim();
-}
-
-export function lookupLabel(
-  labels: Record<string, string> | undefined,
-  key: string,
-  normalize: (value: string) => string
-): string {
-  if (!labels) {
-    return "";
-  }
-  const direct = labels[key];
-  if (direct) {
-    return direct;
-  }
-  const normalised = normalize(key);
-  if (normalised && labels[normalised]) {
-    return labels[normalised];
-  }
-  const needle = normalised.toLowerCase();
-  if (!needle) {
-    return "";
-  }
-  for (const [entry, label] of Object.entries(labels)) {
-    if (normalize(entry).toLowerCase() === needle) {
-      return label;
-    }
-  }
-  return "";
 }

@@ -34,13 +34,11 @@ export type {
   AccessLicence,
   AggregationBucket,
   AggregationResult,
-  CatalogueCheck,
-  CatalogueFacetLabels,
-  CatalogueStamp,
-  CatalogueVocabulary,
+  CatalogueLabels,
   Nugget,
-  SearchFreshness,
+  PersonLabel,
   SearchOptions,
   SearchResult,
+  StructureLabel,
 } from "./types/nugget.types";
 export type { Person } from "./types/person.types";

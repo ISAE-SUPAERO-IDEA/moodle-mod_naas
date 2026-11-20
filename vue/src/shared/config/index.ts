@@ -21,12 +21,6 @@
  */
 
 export { countsAreExact } from "./licenceCounts";
-export type {
-  CatalogueProducer,
-  CatalogueSnapshot,
-  CatalogueVocabulary,
-  NaasConfig,
-  NaasLabels,
-} from "./naas-config.types";
+export type { NaasConfig, NaasLabels } from "./naas-config.types";
 export { readNaasConfig } from "./readNaasConfig";
 export { useNaasConfig } from "./useNaasConfig";

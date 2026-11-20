@@ -79,12 +79,9 @@
         <div class="filters-collapse-panel">
           <NuggetSearchFilter
             :network-aggregations="aggregations"
-            :network-labels="labels"
             :active-filters="activeFilters"
             :loading="loading"
-            :prefetch="open"
             @filters="(f, c) => emit('filters', f, c)"
-            @captions="(c) => emit('captions', c)"
           />
         </div>
       </div>
@@ -95,12 +92,11 @@
 <script setup lang="ts">
 import { NuggetSearchFilter } from "@/features/filter-nuggets";
 import { useNaasConfig } from "@/shared/config";
-import type { AggregationResult, CatalogueFacetLabels } from "@/shared/api";
+import type { AggregationResult } from "@/shared/api";
 
 defineProps<{
   activeFilterCount: number;
   aggregations: Record<string, AggregationResult>;
-  labels: CatalogueFacetLabels;
   activeFilters: Record<string, string[]>;
   loading: boolean;
 }>();
@@ -118,7 +114,6 @@ const emit = defineEmits<{
     filters: Record<string, string[]>,
     captions: Record<string, string>
   ): void;
-  (e: "captions", captions: Record<string, string>): void;
 }>();
 
 const config = useNaasConfig();

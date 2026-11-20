@@ -66,15 +66,6 @@
     />
 
     <NuggetLoadingBanner v-if="loading || loadingMore" />
-    <p
-      v-else-if="revalidating"
-      class="nugget-collecting-msg nugget-refreshing-msg"
-      role="status"
-      aria-live="polite"
-    >
-      <i class="icon fa fa-refresh fa-spin" aria-hidden="true" />
-      {{ config.labels.checking_updates }}
-    </p>
 
     <NuggetResultsGrid
       :nuggets="nuggets"
@@ -106,8 +97,6 @@ defineProps<{
   nuggets: Nugget[];
   loading: boolean;
   loadingMore: boolean;
-  /** A cached page is shown while NaaS is asked whether it changed. */
-  revalidating: boolean;
   /** More pages exist: the sentinel is rendered under the cards. */
   hasMore: boolean;
   selectedId: string | null;
@@ -186,16 +175,6 @@ defineExpose({
 .layout-toggle-btn--active {
   background: var(--naas-primary-light, #dce9fa);
   color: var(--naas-primary-dark, #0a4a8f);
-}
-
-/* Revalidation is background work: visible if looked for, never attention-grabbing. */
-.nugget-refreshing-msg {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0 0 0.75rem;
-  font-size: 0.8rem;
-  color: var(--naas-text-muted, #6c757d);
 }
 
 .browse-back-btn {

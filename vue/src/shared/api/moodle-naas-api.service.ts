@@ -22,15 +22,7 @@
  */
 
 import type { INaasApiService } from "./naas-api.interface";
-import type {
-  CatalogueCheck,
-  Nugget,
-  SearchResult,
-  XapiParams,
-} from "./types/nugget.types";
-import type { Person } from "./types/person.types";
-import type { Domain } from "./types/domain.types";
-import type { Structure } from "./types/structure.types";
+import type { Nugget, SearchResult, XapiParams } from "./types/nugget.types";
 import { unwrapNaasPayload } from "./unwrapNaasPayload";
 
 // Moodle's RequireJS loader — (deps, callback) — differs from Node's require(id).
@@ -39,15 +31,6 @@ type MoodleRequire = (
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   callback: (...args: any[]) => void
 ) => void;
-
-const cache = new Map<string, unknown>();
-// Requests still waiting for Moodle: an identical call joins the pending one
-// instead of sending the same web service request again.
-const pending = new Map<string, Promise<unknown>>();
-
-function cacheKey(method: string, args: Record<string, unknown>): string {
-  return JSON.stringify({ method, args });
-}
 
 /**
  * Wait for Moodle's RequireJS loader, which the page may define after the bundle runs.
@@ -84,35 +67,10 @@ export function waitForRequirejs(
   });
 }
 
-function callWebservice<T>(
+/** Call a Moodle web service and unwrap the NaaS payload of its answer. */
+async function callWebservice<T>(
   methodname: string,
-  args: Record<string, unknown> = {},
-  useCache = false
-): Promise<T> {
-  const key = cacheKey(methodname, args);
-  if (useCache && cache.has(key)) return Promise.resolve(cache.get(key) as T);
-  if (!useCache) return sendWebservice<T>(methodname, args, key, false);
-
-  const inflight = pending.get(key);
-  if (inflight) return inflight as Promise<T>;
-  const request = sendWebservice<T>(methodname, args, key, true).finally(() =>
-    pending.delete(key)
-  );
-  pending.set(key, request);
-  return request;
-}
-
-/** Forget cached and pending results (tests). */
-export function resetWebserviceCache(): void {
-  cache.clear();
-  pending.clear();
-}
-
-async function sendWebservice<T>(
-  methodname: string,
-  args: Record<string, unknown>,
-  key: string,
-  useCache: boolean
+  args: Record<string, unknown> = {}
 ): Promise<T> {
   const require = await waitForRequirejs();
 
@@ -122,57 +80,24 @@ async function sendWebservice<T>(
     }) => {
       ajax
         .call([{ methodname, args }])[0]
-        .then((response) => {
-          const payload = unwrapNaasPayload<T>(response);
-          if (useCache) cache.set(key, payload);
-          resolve(payload);
-        })
+        .then((response) => resolve(unwrapNaasPayload<T>(response)))
         .catch(reject);
     });
   });
 }
 
 export const moodleNaasApiService: INaasApiService = {
-  getNugget: (nuggetId, courseId, mode = "cache_first") =>
-    callWebservice<Nugget>("mod_naas_get_nugget", {
-      nuggetId,
-      courseId,
-      mode,
-    }),
+  getNugget: (nuggetId, courseId) =>
+    callWebservice<Nugget>("mod_naas_get_nugget", { nuggetId, courseId }),
 
   viewNugget: (cmId) =>
-    callWebservice<Nugget>("mod_naas_view_nugget", { cmId }, true),
+    callWebservice<Nugget>("mod_naas_view_nugget", { cmId }),
 
-  getPerson: (personKey, courseId) =>
-    callWebservice<Person>(
-      "mod_naas_get_person",
-      { personKey, courseId },
-      true
-    ),
-
-  getDomain: (domainKey, courseId) =>
-    callWebservice<Domain>(
-      "mod_naas_get_domain",
-      { domainKey, courseId },
-      true
-    ),
-
-  getStructure: (structureKey, courseId) =>
-    callWebservice<Structure>(
-      "mod_naas_get_structure",
-      { structureKey, courseId },
-      true
-    ),
-
-  searchNuggets: (searchOptions, courseId, mode = "cache_first") =>
+  searchNuggets: (searchOptions, courseId) =>
     callWebservice<SearchResult>("mod_naas_search_nuggets", {
       searchOptions: searchOptions as unknown as Record<string, unknown>,
       courseId,
-      mode,
     }),
-
-  checkCatalogue: (courseId) =>
-    callWebservice<CatalogueCheck>("mod_naas_check_catalogue", { courseId }),
 
   getNuggetPreview: (versionId, courseId) =>
     callWebservice<string>("mod_naas_get_nugget_preview", {

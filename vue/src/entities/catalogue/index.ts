@@ -14,23 +14,19 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Public API of entities/catalogue: the producers (structures) of the NaaS
- * catalogue and the snapshot of it that Moodle injects in the page.
+ * Public API of entities/catalogue: the names of the producers, authors and
+ * domains NaaS sends with its answers, and the pictures of a producer.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-export { useStructureResolvers } from "./api/structureResolvers";
-export {
-  applyVocabulary,
-  isEnriched,
-  matchCachedProducer,
-  sameCatalogueStamp,
-  snapshotSearch,
-} from "./lib/catalogueSnapshot";
-export { namedPayload, namedPayloadChanged } from "./lib/producerDirectory";
-export type { NamedProducer } from "./lib/producerDirectory";
 export { structureVisuals } from "./lib/structureVisuals";
-export { useProducerDirectory } from "./model/useProducerDirectory";
-export type { ProducerDirectory } from "./model/useProducerDirectory";
+export {
+  catalogueLabelsVersion,
+  domainLabel,
+  mergeCatalogueLabels,
+  personDisplayName,
+  resetCatalogueLabels,
+  structureName,
+} from "./model/catalogueLabels";

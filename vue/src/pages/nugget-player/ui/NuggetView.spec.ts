@@ -50,14 +50,12 @@ function viewService(overrides: Partial<FakeService> = {}): FakeService {
         multilanguages: [{ language: "fr" }] as never,
         authors_data: undefined,
         domains_data: undefined,
+        labels: {
+          persons: { a1: { firstname: "Ada", lastname: "Lovelace" } },
+          domains: { d1: "Aeronautics" },
+        },
       })
     ),
-    getPerson: vi.fn().mockResolvedValue({
-      firstname: "Ada",
-      lastname: "Lovelace",
-      email: "ada@example.com",
-    }),
-    getDomain: vi.fn().mockResolvedValue({ id: "d1", label: "Aeronautics" }),
     ...overrides,
   });
 }

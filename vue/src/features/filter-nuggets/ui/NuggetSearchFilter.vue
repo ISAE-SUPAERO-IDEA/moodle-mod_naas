@@ -17,8 +17,8 @@
 /**
  * Facet filter panel — renders aggregation buckets returned by the search API.
  *
- * Each facet is a FilterFacetColumn; entity labels are resolved by
- * useFacetLabels and the selection helpers live in facetColumns.
+ * Each facet is a FilterFacetColumn; entity labels come from the catalogue
+ * labels (useFacetLabels) and the selection helpers live in facetColumns.
  *
  * @copyright  2024 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -63,12 +63,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import FilterSkeleton from "./FilterSkeleton.vue";
 import FilterFacetColumn from "./FilterFacetColumn.vue";
 import { useNaasConfig } from "@/shared/config";
+import { catalogueLabelsVersion } from "@/entities/catalogue";
 import { useFacetLabels } from "../model/useFacetLabels";
-import type { AggregationResult, CatalogueFacetLabels } from "@/shared/api";
+import type { AggregationResult } from "@/shared/api";
 import type { MappedAggregation } from "../lib/searchAggregations";
 import {
   buildFacetColumns,
@@ -84,8 +85,6 @@ const props = defineProps<{
   networkAggregations: Record<string, AggregationResult>;
   activeFilters: Record<string, string[]>;
   loading?: boolean;
-  prefetch?: boolean;
-  networkLabels?: CatalogueFacetLabels;
 }>();
 const emit = defineEmits<{
   (
@@ -93,17 +92,11 @@ const emit = defineEmits<{
     filters: Record<string, string[]>,
     captions: Record<string, string>
   ): void;
-  (e: "captions", captions: Record<string, string>): void;
 }>();
 
 const config = useNaasConfig();
 const aggregations = ref<MappedAggregation[]>([]);
-const labels = useFacetLabels({
-  aggregations,
-  networkLabels: () => props.networkLabels,
-  onSelectedRelabel: () =>
-    emit("captions", collectSelection(aggregations.value).captions),
-});
+const labels = useFacetLabels();
 
 function rebuild() {
   aggregations.value = buildFacetColumns(
@@ -112,9 +105,6 @@ function rebuild() {
     aggregations.value,
     labels
   );
-  if (props.prefetch) {
-    prefetchNetworkLabels();
-  }
 }
 
 watch(
@@ -123,30 +113,13 @@ watch(
   { deep: true, immediate: true }
 );
 
-watch(
-  () => props.networkLabels,
-  () => rebuild(),
-  { deep: true }
-);
+// Names that arrive after the facets (another answer) relabel them.
+watch(catalogueLabelsVersion, () => rebuild());
 
 watch(
   () => props.activeFilters,
   (active) => syncSelection(aggregations.value, active),
   { deep: true }
-);
-
-function prefetchNetworkLabels() {
-  for (const agg of aggregations.value) {
-    void labels.resolveFacetLabels(agg);
-  }
-}
-
-watch(
-  () => props.prefetch,
-  (open) => {
-    if (open) prefetchNetworkLabels();
-  },
-  { immediate: true }
 );
 
 const hasAggregations = computed(() =>
@@ -174,21 +147,14 @@ function clearFilters() {
   emit("filters", {}, {});
 }
 
-async function toggle(target: MappedAggregation) {
+function toggle(target: MappedAggregation) {
   const opening = !target.visible;
   closeFacets(aggregations.value);
-  if (opening) {
-    target.visible = true;
-    await labels.resolveFacetLabels(target);
-  }
+  target.visible = opening;
 }
 
-async function toggleAuthors(aggregation: MappedAggregation) {
+function toggleAuthors(aggregation: MappedAggregation) {
   aggregation.showAll = !aggregation.showAll;
-  if (aggregation.showAll) {
-    aggregation.labelsResolved = false;
-    await labels.resolveFacetLabels(aggregation);
-  }
 }
 
 function closeAll() {

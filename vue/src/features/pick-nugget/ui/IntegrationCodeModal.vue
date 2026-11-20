@@ -111,11 +111,6 @@
               <ul v-if="authors.length">
                 <li v-for="(author, index) in authors" :key="index">
                   <strong>{{ author.firstname }} {{ author.lastname }}</strong>
-                  <a
-                    v-if="isEmail(author.email)"
-                    :href="`mailto:${author.email}`"
-                    >{{ author.email }}</a
-                  >
                 </li>
               </ul>
               <p v-else class="code-authors-empty">
@@ -165,11 +160,6 @@ useModalA11y(
   dialog,
   () => emit("cancel")
 );
-
-/** NaaS may send a hashed email: only real addresses get a link. */
-function isEmail(value: unknown): boolean {
-  return typeof value === "string" && value.includes("@");
-}
 
 function focusDigit(index: number): void {
   inputs.value[index]?.focus();
@@ -444,10 +434,6 @@ async function submit(): Promise<void> {
   flex-wrap: wrap;
   gap: 0.25rem 0.6rem;
   overflow-wrap: anywhere;
-}
-
-.code-authors a {
-  color: var(--naas-primary, #0f6cbf);
 }
 
 .modal-fade-enter-active,

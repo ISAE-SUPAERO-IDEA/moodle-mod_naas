@@ -41,7 +41,7 @@ const HASH = "a".repeat(32);
 
 const lookup: FacetLabelLookup = {
   localLabel: (_name, key) => (key === HASH ? key : key.toUpperCase()),
-  hasHumanLabel: (_name, key) => key !== HASH,
+  titleFor: (name, key) => (name === "producers" ? `${key} full name` : ""),
 };
 
 function facet(
@@ -54,7 +54,6 @@ function facet(
     buckets: buckets.map((b) => ({ docCount: 1, ...b })),
     visible: false,
     showAll: false,
-    labelsResolved: true,
     ...extra,
   };
 }
@@ -94,7 +93,7 @@ describe("buildFacetColumns", () => {
     expect(domains.buckets[0].selected).toBe(true);
   });
 
-  it("keeps the open state and flags entity facets that still need names", () => {
+  it("keeps the open state and gives producers their tooltip", () => {
     const previous = [facet("authors", [], { visible: true, showAll: true })];
     const [producers, authors] = buildFacetColumns(
       {
@@ -105,12 +104,10 @@ describe("buildFacetColumns", () => {
       previous,
       lookup
     );
-    expect(authors).toMatchObject({
-      visible: true,
-      showAll: true,
-      labelsResolved: false,
-    });
-    expect(producers).toMatchObject({ visible: false, labelsResolved: true });
+    expect(authors).toMatchObject({ visible: true, showAll: true });
+    expect(authors.buckets[0].title).toBeUndefined();
+    expect(producers.visible).toBe(false);
+    expect(producers.buckets[0].title).toBe("isae full name");
   });
 });
 

@@ -49,7 +49,7 @@ reorganised.
 | `pages/` | The two widget modes chosen by `config.component`: Nugget picker and Nugget player | widgets, features, entities, shared |
 | `widgets/` | Large blocks of a page: search bar, results, catalogue landing, selected Nugget | features, entities, shared |
 | `features/` | Actions of the teacher or learner: filter, search, pick, preview, rate | entities, shared |
-| `entities/` | NaaS business objects with their UI and API: nugget, catalogue, domain, person | shared |
+| `entities/` | NaaS business objects with their UI and API: nugget, catalogue (the names of producers, authors and domains) | shared |
 | `shared/` | No business knowledge: Moodle API adapter, config, generic helpers and UI | nothing above |
 
 A layer is split in **slices** (`features/filter-nuggets`), a slice in **segments**: `ui/`,

@@ -15,18 +15,18 @@
 
 /**
  * Public API of entities/nugget: the Nugget card, its skeleton, its About
- * sheet, and the loader of the authors and domains of a Nugget.
+ * sheet, and the names of the authors and domains of a Nugget.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-export { useNuggetEnricher } from "./api/useNuggetEnricher";
 export {
   INTEGRATION_CODE_LENGTH,
   integrationCodeMatches,
   needsIntegrationCode,
 } from "./lib/integrationCode";
+export { withCatalogueLabels } from "./lib/nuggetLabels";
 export { default as NuggetAboutModal } from "./ui/NuggetAboutModal.vue";
 export { default as NuggetPost } from "./ui/NuggetPost.vue";
 export { default as NuggetSkeleton } from "./ui/NuggetSkeleton.vue";

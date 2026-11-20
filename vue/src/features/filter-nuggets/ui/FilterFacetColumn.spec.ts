@@ -57,7 +57,6 @@ function facet(
     buckets,
     visible: false,
     showAll: false,
-    labelsResolved: true,
     ...extra,
   };
 }

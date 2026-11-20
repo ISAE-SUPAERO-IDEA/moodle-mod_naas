@@ -24,7 +24,6 @@ import { describe, expect, it } from "vitest";
 import {
   isOpaqueEntityKey,
   isRawEntityLabel,
-  lookupLabel,
   normalizePersonKey,
   normalizeStructureKey,
 } from "./entityKeys";
@@ -41,49 +40,15 @@ describe("entity keys", () => {
     expect(normalizeStructureKey(`managed_by:structure:${id}`)).toBe(id);
   });
 
-  it("strips relationship prefixes and looks up labels by either form", () => {
+  it("strips relationship prefixes and tells them from names", () => {
     expect(normalizePersonKey("authored_by:person:abcdef0123456789")).toBe(
       "abcdef0123456789"
     );
     expect(normalizeStructureKey("managed_by:structure:isae-uuid")).toBe(
       "isae-uuid"
     );
-    expect(
-      lookupLabel(
-        { "isae-uuid": "ISAE" },
-        "managed_by:structure:isae-uuid",
-        normalizeStructureKey
-      )
-    ).toBe("ISAE");
     expect(isRawEntityLabel("authored_by:person:abcdef0123456789")).toBe(true);
     expect(isRawEntityLabel("ISAE", "managed_by:structure:x")).toBe(false);
-  });
-});
-
-describe("lookupLabel", () => {
-  const labels = { "ISAE-UUID": "ISAE", plain: "Plain" };
-
-  it("returns nothing without a label map", () => {
-    expect(lookupLabel(undefined, "plain", normalizeStructureKey)).toBe("");
-  });
-
-  it("prefers the exact key", () => {
-    expect(lookupLabel(labels, "plain", normalizeStructureKey)).toBe("Plain");
-  });
-
-  it("matches a differently prefixed or cased key", () => {
-    expect(
-      lookupLabel(
-        labels,
-        "managed_by:structure:isae-uuid",
-        normalizeStructureKey
-      )
-    ).toBe("ISAE");
-  });
-
-  it("returns nothing for a blank key or an unknown one", () => {
-    expect(lookupLabel(labels, "   ", normalizeStructureKey)).toBe("");
-    expect(lookupLabel(labels, "unknown", normalizeStructureKey)).toBe("");
   });
 });
 

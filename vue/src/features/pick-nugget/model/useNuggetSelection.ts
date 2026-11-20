@@ -44,14 +44,10 @@ export interface NuggetSelectionOptions {
   savedNuggetId?: string;
 }
 
-/** The parts of useNuggetSearch() that reload a saved Nugget. */
+/** The part of useNuggetSearch() that reloads a saved Nugget. */
 export interface SavedNuggetLoader {
-  /** A hit already cached for any query, or null. */
-  seedFromCache: (nuggetId: string) => Nugget | null;
-  getNuggetById: (
-    nuggetId: string,
-    onRevalidated?: (nugget: Nugget) => void
-  ) => Promise<Nugget | null>;
+  /** The Nugget, live from NaaS; null when it cannot be loaded. */
+  getNuggetById: (nuggetId: string) => Promise<Nugget | null>;
 }
 
 /**
@@ -130,28 +126,16 @@ export function useNuggetSelection(options: NuggetSelectionOptions = {}) {
     codeNugget.value = null;
   }
 
-  /**
-   * Show the Nugget saved with the activity: from cache at once when
-   * possible, then as Moodle returns it (and again if NaaS has a newer one).
-   */
+  /** Show the Nugget saved with the activity, as NaaS returns it now. */
   async function restoreSavedNugget(
     storedId: string,
     loader: SavedNuggetLoader
   ): Promise<void> {
     selectedId.value = storedId;
     setActivityDetailsVisible(true);
-    const seeded = loader.seedFromCache(storedId);
-    selectedNugget.value = seeded;
-    selectedNuggetLoading.value = seeded === null;
-    const found = await loader.getNuggetById(storedId, (fresh) => {
-      // Only fires when NaaS reported a newer document than the cached one.
-      if (selectedId.value === storedId) {
-        selectedNugget.value = fresh;
-      }
-    });
-    if (found) {
-      selectedNugget.value = found;
-    }
+    selectedNugget.value = null;
+    selectedNuggetLoading.value = true;
+    selectedNugget.value = await loader.getNuggetById(storedId);
     selectedNuggetLoading.value = false;
     const restored = selectedNugget.value;
     if (restored && needsCode(restored)) {

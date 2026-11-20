@@ -37,20 +37,26 @@ import {
   type FakeService,
 } from "@/test/widgetFixtures";
 import type { NaasConfig } from "@/shared/config";
+import { resetCatalogueLabels } from "@/entities/catalogue";
 
 /** The filter panel has its own specs: a stub that can emit a filter. */
+const filterStub = vi.hoisted(() => ({ loading: [] as unknown[] }));
 vi.mock("@/features/filter-nuggets/ui/NuggetSearchFilter.vue", () => ({
   default: defineComponent({
     name: "NuggetSearchFilterStub",
-    emits: ["filters", "captions"],
-    setup(_props, { emit }) {
-      return () =>
-        h("button", {
+    props: ["networkAggregations", "activeFilters", "loading"],
+    emits: ["filters"],
+    setup(props, { emit }) {
+      return () => {
+        // Record what the panel is told each time it renders.
+        filterStub.loading.push(props.loading);
+        return h("button", {
           type: "button",
           class: "stub-level-filter",
           onClick: () =>
             emit("filters", { level: ["beginner"] }, { beginner: "Beginner" }),
         });
+      };
     },
   }),
 }));
@@ -139,6 +145,8 @@ describe("NuggetSearchWidget", () => {
   });
 
   afterEach(() => {
+    resetCatalogueLabels();
+    filterStub.loading.length = 0;
     mounted?.unmount();
     mounted = null;
     document.body.innerHTML = "";
@@ -146,13 +154,16 @@ describe("NuggetSearchWidget", () => {
     vi.useRealTimers();
   });
 
-  it("starts on the catalogue landing and checks the catalogue", async () => {
+  it("starts on the catalogue landing, loaded by one live search", async () => {
     addMoodleForm();
     const { el, service } = await mountWidget();
     expect(el.querySelector(".browse-landing")).not.toBeNull();
     expect(el.querySelector(".nugget-grid")).toBeNull();
-    expect(service.checkCatalogue).toHaveBeenCalledWith(7);
-    expect(service.searchNuggets).not.toHaveBeenCalled();
+    expect(service.searchNuggets).toHaveBeenCalledTimes(1);
+    expect(service.searchNuggets).toHaveBeenCalledWith(
+      { page_size: 9, fulltext: "" },
+      7
+    );
     // The activity details stay hidden until a Nugget is chosen.
     expect(
       document.querySelector("form.mform")?.getAttribute("data-naas-details")
@@ -173,11 +184,8 @@ describe("NuggetSearchWidget", () => {
 
     it("is a plain list of named cards, not a listbox", async () => {
       const { el, service } = await showResults();
-      expect(service.searchNuggets).toHaveBeenCalledWith(
-        { page_size: 9, fulltext: "" },
-        7,
-        "cache_first"
-      );
+      // All Nuggets shows the landing's answer: no second search.
+      expect(service.searchNuggets).toHaveBeenCalledTimes(1);
       const list = el.querySelector("ul.nugget-grid")!;
       expect(list.getAttribute("role")).toBe("list");
       expect(list.getAttribute("aria-label")).toBe("Search Nuggets");
@@ -408,11 +416,7 @@ describe("NuggetSearchWidget", () => {
     });
     const { el, flush } = await mountWidget(service);
     await flush();
-    expect(service.getNugget).toHaveBeenCalledWith(
-      "n-orbital",
-      7,
-      "cache_first"
-    );
+    expect(service.getNugget).toHaveBeenCalledWith("n-orbital", 7);
     expect(el.querySelector(".browse-landing")).toBeNull();
     expect(el.querySelector(".nugget-post")?.getAttribute("aria-label")).toBe(
       "Orbital mechanics in five minutes"
@@ -459,11 +463,13 @@ describe("NuggetSearchWidget", () => {
     const service = makeService({
       searchNuggets: vi
         .fn()
+        .mockResolvedValueOnce(makeSearchResult([]))
         .mockRejectedValueOnce(new Error("NaaS timeout"))
         .mockResolvedValue(makeSearchResult([aircraft])),
     });
     const m = await mountWidget(service);
-    await openAllNuggets(m);
+    m.el.querySelector<HTMLButtonElement>(".stub-level-filter")!.click();
+    await m.flush();
     const banner = m.el.querySelector(".naas-error-banner")!;
     expect(banner.getAttribute("role")).toBe("alert");
     expect(banner.textContent).toContain("NaaS timeout");
@@ -476,17 +482,17 @@ describe("NuggetSearchWidget", () => {
 
   it("says why the landing is empty when NaaS cannot be reached, and retries", async () => {
     const service = makeService({
-      checkCatalogue: vi
+      searchNuggets: vi
         .fn()
         .mockRejectedValueOnce(new Error("Could not resolve host"))
-        .mockResolvedValue({
-          producers_digest: "d1",
-          producers: [],
-          aggregations: {
-            producers: { buckets: [{ key: "isae", docCount: 4 }] },
-          },
-          results_count: 4,
-        }),
+        .mockResolvedValue(
+          makeSearchResult([aircraft], {
+            results_count: 4,
+            aggregations: {
+              producers: { buckets: [{ key: "isae", docCount: 4 }] },
+            },
+          })
+        ),
     });
     const m = await mountWidget(service);
 
@@ -499,17 +505,21 @@ describe("NuggetSearchWidget", () => {
 
     buttonByText(banner, "Retry").click();
     await m.flush();
-    expect(service.checkCatalogue).toHaveBeenCalledTimes(2);
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
     expect(m.el.querySelector(".naas-error-banner")).toBeNull();
     expect(m.el.querySelector(".browse-landing")).not.toBeNull();
   });
 
   it("does not add 'no results' under a failed search", async () => {
     const service = makeService({
-      searchNuggets: vi.fn().mockRejectedValue(new Error("NaaS timeout")),
+      searchNuggets: vi
+        .fn()
+        .mockResolvedValueOnce(makeSearchResult([]))
+        .mockRejectedValue(new Error("NaaS timeout")),
     });
     const m = await mountWidget(service);
-    await openAllNuggets(m);
+    m.el.querySelector<HTMLButtonElement>(".stub-level-filter")!.click();
+    await m.flush();
 
     expect(m.el.querySelector(".naas-error-banner")).not.toBeNull();
     expect(m.el.querySelector(".no-results")).toBeNull();
@@ -534,11 +544,12 @@ describe("NuggetSearchWidget", () => {
     input.value = "aircraft";
     input.dispatchEvent(new Event("input"));
     await vi.advanceTimersByTimeAsync(400);
-    expect(service.searchNuggets).not.toHaveBeenCalled();
+    // Only the landing has asked NaaS so far.
+    expect(service.searchNuggets).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(200);
-    expect(service.searchNuggets).toHaveBeenCalledTimes(1);
-    expect(service.searchNuggets.mock.calls[0][0]).toEqual({
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
+    expect(service.searchNuggets.mock.calls[1][0]).toEqual({
       page_size: 9,
       fulltext: "aircraft",
     });
@@ -572,7 +583,7 @@ describe("NuggetSearchWidget", () => {
     const m = await mountWidget(service);
     m.el.querySelector<HTMLButtonElement>(".stub-level-filter")!.click();
     await m.flush();
-    expect(service.searchNuggets.mock.calls[0][0]).toEqual({
+    expect(service.searchNuggets.mock.calls[1][0]).toEqual({
       page_size: 9,
       fulltext: "",
       level: ["beginner"],
@@ -592,27 +603,28 @@ describe("NuggetSearchWidget", () => {
 
   it("opens a producer from the landing and goes back to it", async () => {
     const service = makeService({
-      checkCatalogue: vi.fn().mockResolvedValue({
-        producers_digest: "d1",
-        producers: [
-          {
-            structure_id: "isae-supaero",
-            acronym: "ISAE",
-            name: "ISAE-SUPAERO",
+      searchNuggets: searchReturning(
+        makeSearchResult([aircraft], {
+          results_count: 3,
+          aggregations: {
+            producers: { buckets: [{ key: "isae-supaero", docCount: 3 }] },
           },
-        ],
-        aggregations: {
-          producers: { buckets: [{ key: "isae-supaero", docCount: 3 }] },
-        },
-        results_count: 3,
-      }),
-      searchNuggets: searchReturning(makeSearchResult([aircraft])),
+          labels: {
+            structures: {
+              "isae-supaero": { acronym: "ISAE", name: "ISAE-SUPAERO" },
+            },
+          },
+        })
+      ),
     });
     const m = await mountWidget(service);
     await m.flush();
+    expect(m.el.querySelector(".browse-card--all")?.textContent).toContain(
+      "3 Nuggets"
+    );
     m.el.querySelector<HTMLButtonElement>(".browse-card--producer")!.click();
     await m.flush();
-    expect(service.searchNuggets.mock.calls[0][0]).toEqual({
+    expect(service.searchNuggets.mock.calls[1][0]).toEqual({
       page_size: 9,
       fulltext: "",
       producers: ["isae-supaero"],
@@ -622,56 +634,47 @@ describe("NuggetSearchWidget", () => {
     m.el.querySelector<HTMLButtonElement>(".browse-back-btn")!.click();
     await m.flush();
     expect(m.el.querySelector(".browse-landing")).not.toBeNull();
+
+    // All Nuggets still shows the landing's answer, without a third search.
+    await openAllNuggets(m);
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
+    expect(m.el.querySelectorAll("ul.nugget-grid > li")).toHaveLength(1);
+
+    // Once shown, it is not reused: the next visit asks NaaS again.
+    m.el.querySelector<HTMLButtonElement>(".browse-back-btn")!.click();
+    await m.flush();
+    await openAllNuggets(m);
+    expect(service.searchNuggets).toHaveBeenCalledTimes(3);
   });
 
-  it("paints the landing from the injected snapshot", async () => {
-    const config = makeConfig({
-      catalogue_snapshot: {
-        search: makeSearchResult([aircraft], {
-          results_count: 25,
-          aggregations: {
-            producers: { buckets: [{ key: "isae-supaero", docCount: 25 }] },
-          },
-        }),
-        producers: [
-          {
-            structure_id: "isae-supaero",
-            acronym: "ISAE",
-            name: "ISAE-SUPAERO",
-          },
-        ],
-      },
-    });
-    let release: (value: unknown) => void = () => {};
+  it("shows producer skeletons until the landing answers", async () => {
+    let answer: (value: unknown) => void = () => {};
     const service = makeService({
-      checkCatalogue: vi.fn(() => new Promise((r) => (release = r))),
+      searchNuggets: vi.fn(() => new Promise((r) => (answer = r))),
     });
-    const { el } = await mountWidget(service, config);
-    // Before the catalogue check answers.
+    const { el, flush } = await mountWidget(service);
+    expect(el.querySelector(".browse-card--skel")).not.toBeNull();
+    // The filter panel waits for the same answer.
+    expect(filterStub.loading[filterStub.loading.length - 1]).toBe(true);
+
+    answer(
+      makeSearchResult([aircraft], {
+        results_count: 25,
+        aggregations: {
+          producers: { buckets: [{ key: "isae-supaero", docCount: 25 }] },
+        },
+        labels: { structures: { "isae-supaero": { acronym: "ISAE" } } },
+      })
+    );
+    await flush();
+    expect(el.querySelector(".browse-card--skel")).toBeNull();
     expect(el.querySelector(".browse-card--all")?.textContent).toContain(
       "25 Nuggets"
     );
     expect(
       el.querySelector(".browse-card--producer .browse-card-title")?.textContent
     ).toBe("ISAE");
-    release({ producers_digest: "", producers: [], aggregations: {} });
-  });
-
-  it("keeps the producer skeletons when the snapshot lists no producer", async () => {
-    const config = makeConfig({
-      catalogue_snapshot: {
-        search: makeSearchResult([aircraft], { results_count: 4 }),
-        producers: [],
-      },
-    });
-    const service = makeService({
-      checkCatalogue: vi.fn(() => new Promise(() => {})),
-    });
-    const { el } = await mountWidget(service, config);
-    expect(el.querySelector(".browse-card--all")?.textContent).toContain(
-      "4 Nuggets"
-    );
-    expect(el.querySelector(".browse-card--skel")).not.toBeNull();
+    expect(filterStub.loading[filterStub.loading.length - 1]).toBe(false);
   });
 
   it("stops paging when a Nugget is picked while a page loads", async () => {

@@ -76,7 +76,6 @@ export function makeLabels(): NaasLabels {
     view_as_cards: "Cards",
     view_as_list: "List",
     back_to_catalogue: "Back to the catalogue",
-    checking_updates: "Checking for updates",
     browse_nugget_count: "Nuggets",
     browse_no_producers: "No producers yet.",
     rating: {
@@ -131,7 +130,6 @@ export function makeConfig(overrides: Partial<NaasConfig> = {}): NaasConfig {
     moodle_url: "https://moodle.test",
     cm_id: 42,
     courseId: 7,
-    catalogue_snapshot: null,
     labels: makeLabels(),
     ...overrides,
   };
@@ -184,16 +182,7 @@ export function makeService(overrides: Partial<FakeService> = {}): FakeService {
   return {
     getNugget: vi.fn().mockRejectedValue(new Error("not stubbed")),
     viewNugget: vi.fn().mockRejectedValue(new Error("not stubbed")),
-    getPerson: vi.fn().mockResolvedValue({}),
-    getDomain: vi.fn().mockResolvedValue({}),
-    getStructure: vi.fn().mockResolvedValue({}),
     searchNuggets: vi.fn().mockResolvedValue(makeSearchResult([])),
-    checkCatalogue: vi.fn().mockResolvedValue({
-      producers_digest: "",
-      producers: [],
-      aggregations: {},
-      results_count: 0,
-    }),
     getNuggetPreview: vi.fn().mockResolvedValue("https://naas.test/preview"),
     postXapiStatement: vi.fn().mockResolvedValue(undefined),
     ...overrides,

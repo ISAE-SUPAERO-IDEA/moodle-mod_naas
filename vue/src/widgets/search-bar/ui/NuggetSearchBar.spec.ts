@@ -33,14 +33,8 @@ const filterStub = vi.hoisted(() => ({
 vi.mock("@/features/filter-nuggets/ui/NuggetSearchFilter.vue", () => ({
   default: defineComponent({
     name: "NuggetSearchFilterStub",
-    props: [
-      "networkAggregations",
-      "networkLabels",
-      "activeFilters",
-      "loading",
-      "prefetch",
-    ],
-    emits: ["filters", "captions"],
+    props: ["networkAggregations", "activeFilters", "loading"],
+    emits: ["filters"],
     setup(props, { emit }) {
       filterStub.props.push(props);
       return () =>
@@ -53,10 +47,6 @@ vi.mock("@/features/filter-nuggets/ui/NuggetSearchFilter.vue", () => ({
                 { level: ["beginner"] },
                 { beginner: "Beginner" }
               ),
-          }),
-          h("button", {
-            class: "stub-captions",
-            onClick: () => emit("captions", { isae: "ISAE" }),
           }),
         ]);
     },
@@ -71,7 +61,6 @@ function mountBar(overrides: Record<string, unknown> = {}) {
     open: false,
     activeFilterCount: 0,
     aggregations: {},
-    labels: {},
     activeFilters: {},
     loading: false,
     ...overrides,
@@ -137,7 +126,6 @@ describe("NuggetSearchBar", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(panel.hasAttribute("inert")).toBe(false);
     expect(panel.classList.contains("filters-collapse--open")).toBe(true);
-    expect(filterStub.props[filterStub.props.length - 1]?.prefetch).toBe(true);
   });
 
   it("badges the toggle with the active filter count", async () => {
@@ -159,10 +147,8 @@ describe("NuggetSearchBar", () => {
     });
 
     el.querySelector<HTMLButtonElement>(".stub-filters")!.click();
-    el.querySelector<HTMLButtonElement>(".stub-captions")!.click();
     expect(emitted.filters).toEqual([
       [{ level: ["beginner"] }, { beginner: "Beginner" }],
     ]);
-    expect(emitted.captions).toEqual([[{ isae: "ISAE" }]]);
   });
 });

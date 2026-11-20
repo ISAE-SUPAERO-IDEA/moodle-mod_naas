@@ -20,23 +20,19 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { reactive } from "vue";
 import NuggetBrowseLanding from "./NuggetBrowseLanding.vue";
 import { mountComponent, type Mounted } from "@/test/mountComponent";
+import { makeConfig, makeService, providers } from "@/test/widgetFixtures";
 import {
-  makeConfig,
-  makeService,
-  providers,
-  type FakeService,
-} from "@/test/widgetFixtures";
-import type { CatalogueProducer } from "@/shared/config";
+  mergeCatalogueLabels,
+  resetCatalogueLabels,
+} from "@/entities/catalogue";
 
 let mounted: Mounted | null = null;
 
-const directory: CatalogueProducer[] = [
-  { structure_id: "isae-supaero", acronym: "ISAE", name: "ISAE-SUPAERO" },
-];
+const MEDIA = "https://moodle.test/mod/naas/media.php?course=7";
 
 function producerBuckets(...entries: Array<[string, number]>) {
   return {
@@ -46,11 +42,13 @@ function producerBuckets(...entries: Array<[string, number]>) {
   };
 }
 
-function mountLanding(
-  props: Record<string, unknown>,
-  service: FakeService = makeService(),
-  config = makeConfig()
-) {
+function nameIsae() {
+  mergeCatalogueLabels({
+    structures: { "isae-supaero": { acronym: "ISAE", name: "ISAE-SUPAERO" } },
+  });
+}
+
+function mountLanding(props: Record<string, unknown>, config = makeConfig()) {
   const reactiveProps = reactive<Record<string, unknown>>({
     aggregations: {},
     ...props,
@@ -58,9 +56,9 @@ function mountLanding(
   mounted = mountComponent(
     NuggetBrowseLanding,
     reactiveProps,
-    providers(config, service)
+    providers(config, makeService())
   );
-  return { props: reactiveProps, service, ...mounted };
+  return { props: reactiveProps, ...mounted };
 }
 
 function cardTitles(el: HTMLElement): string[] {
@@ -71,6 +69,7 @@ function cardTitles(el: HTMLElement): string[] {
 
 describe("NuggetBrowseLanding", () => {
   afterEach(() => {
+    resetCatalogueLabels();
     mounted?.unmount();
     mounted = null;
   });
@@ -88,26 +87,26 @@ describe("NuggetBrowseLanding", () => {
   });
 
   it("hides Nugget counts while a licence filter is set", async () => {
+    nameIsae();
     const { el, flush } = mountLanding(
       {
         resultsCount: 12,
         aggregations: producerBuckets(["isae-supaero", 4]),
-        directory,
       },
-      makeService(),
       makeConfig({
         license_filter: { commercial: "commercial", access: "all" },
       })
     );
     await flush();
     expect(el.querySelector(".browse-card--all")).not.toBeNull();
+    expect(cardTitles(el)).toEqual(["ISAE"]);
     expect(el.textContent).not.toMatch(/\d+ Nuggets/);
   });
 
-  it("names producers from the directory without asking Moodle", async () => {
-    const { el, service, emitted, flush } = mountLanding({
+  it("names producers from the catalogue labels", async () => {
+    nameIsae();
+    const { el, emitted, flush } = mountLanding({
       aggregations: producerBuckets(["isae-supaero", 4]),
-      directory,
     });
     await flush();
     expect(cardTitles(el)).toEqual(["ISAE"]);
@@ -119,10 +118,6 @@ describe("NuggetBrowseLanding", () => {
     expect(card.querySelector(".browse-card-meta")?.textContent).toBe(
       "4 Nuggets"
     );
-    expect(service.getStructure).not.toHaveBeenCalled();
-    expect(emitted.named).toEqual([
-      [[{ id: "isae-supaero", acronym: "ISAE", name: "ISAE-SUPAERO" }]],
-    ]);
 
     card.click();
     expect(emitted.select).toEqual([
@@ -130,41 +125,40 @@ describe("NuggetBrowseLanding", () => {
     ]);
   });
 
-  it("sorts producers by Nugget count and resolves unknown ones", async () => {
-    const service = makeService({
-      getStructure: vi.fn().mockResolvedValue({
-        acronym: "ENAC",
-        name: "École nationale de l'aviation civile",
-      }),
-    });
-    const { el, emitted, flush } = mountLanding(
-      {
-        aggregations: producerBuckets(["isae-supaero", 2], ["enac", 9]),
-        directory,
+  it("sorts producers by Nugget count and titles them by name or key", async () => {
+    nameIsae();
+    mergeCatalogueLabels({
+      structures: {
+        poly: { name: "Polytechnique", acronym: null },
+        cnes: { name: "CNES", acronym: "CNES" },
       },
-      service
-    );
-    await flush();
-    expect(service.getStructure).toHaveBeenCalledTimes(1);
-    expect(service.getStructure).toHaveBeenCalledWith("enac", 7);
-    expect(cardTitles(el)).toEqual(["ENAC", "ISAE"]);
-    expect(emitted.named?.[emitted.named.length - 1]?.[0]).toContainEqual({
-      id: "enac",
-      acronym: "ENAC",
-      name: "École nationale de l'aviation civile",
     });
+    const { el, flush } = mountLanding({
+      aggregations: producerBuckets(
+        ["isae-supaero", 2],
+        ["poly", 9],
+        ["onera", 5],
+        ["cnes", 1]
+      ),
+    });
+    await flush();
+    expect(cardTitles(el)).toEqual(["Polytechnique", "onera", "ISAE", "CNES"]);
+    // A name equal to the title is not repeated under it.
+    const names = Array.from(el.querySelectorAll(".browse-card-name")).map(
+      (n) => n.textContent
+    );
+    expect(names).toEqual(["ISAE-SUPAERO"]);
   });
 
-  it("titles a producer by its name when it has no acronym", async () => {
-    const service = makeService({
-      getStructure: vi.fn().mockResolvedValue({ name: "Polytechnique" }),
+  it("names a producer as soon as its label arrives", async () => {
+    const { el, flush } = mountLanding({
+      aggregations: producerBuckets(["isae-supaero", 4]),
     });
-    const { el, flush } = mountLanding(
-      { aggregations: producerBuckets(["x", 1]) },
-      service
-    );
     await flush();
-    expect(cardTitles(el)).toEqual(["Polytechnique"]);
+    expect(cardTitles(el)).toEqual(["isae-supaero"]);
+    nameIsae();
+    await flush();
+    expect(cardTitles(el)).toEqual(["ISAE"]);
   });
 
   it("shows hidden skeleton cards while the producers load", async () => {
@@ -189,13 +183,14 @@ describe("NuggetBrowseLanding", () => {
   });
 
   it("reads snake_case counts and leaves a missing count blank", async () => {
+    nameIsae();
+    mergeCatalogueLabels({ structures: { onera: { acronym: "ONERA" } } });
     const { el, flush } = mountLanding({
       aggregations: {
         producers: {
           buckets: [{ key: "onera" }, { key: "isae-supaero", doc_count: 3 }],
         },
       },
-      directory: [...directory, { structure_id: "onera", acronym: "ONERA" }],
     });
     await flush();
     expect(cardTitles(el)).toEqual(["ISAE", "ONERA"]);
@@ -219,58 +214,28 @@ describe("NuggetBrowseLanding", () => {
     );
   });
 
-  it("shows the producer's cover behind its logo", async () => {
+  it("shows the producer's banner behind its logo, both served by Moodle", async () => {
+    nameIsae();
     const { el, flush } = mountLanding({
       aggregations: producerBuckets(["isae-supaero", 1]),
-      directory: [
-        {
-          ...directory[0],
-          structure_thumbnail_url: "https://naas.test/logo.png",
-          structure_banner_url: "https://naas.test/banner.png",
-        },
-      ],
     });
     await flush();
     const card = el.querySelector(".browse-card--producer")!;
     expect(card.querySelector(".browse-card-image")?.getAttribute("src")).toBe(
-      "https://moodle.test/mod/naas/media.php?course=7&src=https%3A%2F%2Fnaas.test%2Fbanner.png&w=640"
+      `${MEDIA}&structure=isae-supaero&variant=banner&w=640`
     );
-    expect(card.querySelector(".browse-card-logo")?.getAttribute("alt")).toBe(
-      "ISAE"
+    const logo = card.querySelector(".browse-card-logo")!;
+    expect(logo.getAttribute("src")).toBe(
+      `${MEDIA}&structure=isae-supaero&variant=thumbnail&w=480`
     );
+    expect(logo.getAttribute("alt")).toBe("ISAE");
     expect(card.querySelector(".browse-card-scrim")).not.toBeNull();
   });
 
-  it("shows only the logo when a producer has no cover", async () => {
-    const service = makeService({
-      getStructure: vi.fn().mockResolvedValue({
-        acronym: "LAB",
-        logo: "https://naas.test/lab.png",
-      }),
-    });
-    // Not a valid media.php id: no default banner is built.
-    const { el, flush } = mountLanding(
-      { aggregations: producerBuckets(["lab one", 1]) },
-      service
-    );
-    await flush();
-    const card = el.querySelector(".browse-card--producer")!;
-    expect(card.querySelector(".browse-card-image")).toBeNull();
-    expect(card.querySelector(".browse-card-logo")?.getAttribute("src")).toBe(
-      "https://moodle.test/mod/naas/media.php?course=7&src=https%3A%2F%2Fnaas.test%2Flab.png&w=480"
-    );
-  });
-
-  it("drops an image NaaS cannot serve: cover, then logo, then initials", async () => {
+  it("drops an image NaaS cannot serve: banner, then logo, then initials", async () => {
+    nameIsae();
     const { el, flush } = mountLanding({
       aggregations: producerBuckets(["isae-supaero", 1]),
-      directory: [
-        {
-          ...directory[0],
-          structure_thumbnail_url: "https://naas.test/logo.png",
-          structure_banner_url: "https://naas.test/banner.png",
-        },
-      ],
     });
     await flush();
     const card = el.querySelector(".browse-card--producer")!;
@@ -286,14 +251,14 @@ describe("NuggetBrowseLanding", () => {
     expect(card.querySelector(".browse-card-scrim")).toBeNull();
     expect(
       card.querySelector(".browse-card-image--empty")?.textContent?.trim()
-    ).toBeTruthy();
+    ).toBe("ISA");
   });
 
   it("paints initials, or a question mark, when a producer has no image", async () => {
-    // Too long for media.php, so no default image either.
+    // Too long for media.php, so no image is asked for.
     const longName = "x".repeat(130);
     const longHash = "a".repeat(130);
-    const { el, flush, emitted } = mountLanding({
+    const { el, flush } = mountLanding({
       aggregations: producerBuckets([longName, 2], [longHash, 1]),
     });
     await flush();
@@ -307,69 +272,26 @@ describe("NuggetBrowseLanding", () => {
     expect(cards[1].hasAttribute("title")).toBe(false);
     expect(cards[1].querySelector(".browse-card-title")).toBeNull();
     expect(cards[1].querySelector(".browse-card-logo")).toBeNull();
-    // Only the card with a visible label is reported upstream.
-    expect(emitted.named).toEqual([
-      [[{ id: longName, acronym: "", name: longName }]],
-    ]);
   });
 
-  it("trusts a directory row only when it carries a real name", async () => {
-    const service = makeService({
-      getStructure: vi.fn().mockResolvedValue({ acronym: "CNES" }),
-    });
-    const { el, flush } = mountLanding(
-      {
-        aggregations: producerBuckets(["onera", 2], ["cnes", 1]),
-        directory: [
-          { structure_id: "onera", acronym: "onera", name: "ONERA" },
-          { structure_id: "cnes" },
-        ],
+  it("never shows a hash NaaS sent as a name", async () => {
+    mergeCatalogueLabels({
+      structures: {
+        s1: { acronym: "0123456789abcdef0123", name: "Institute" },
       },
-      service
-    );
-    await flush();
-    expect(service.getStructure).toHaveBeenCalledTimes(1);
-    expect(service.getStructure).toHaveBeenCalledWith("cnes", 7);
-    expect(cardTitles(el)).toEqual(["onera", "CNES"]);
-  });
-
-  it("does not report the same names twice", async () => {
-    const { props, flush, emitted } = mountLanding({
-      aggregations: producerBuckets(["isae-supaero", 4]),
-      directory,
+    });
+    const { el, flush } = mountLanding({
+      aggregations: producerBuckets(["s1", 1]),
     });
     await flush();
-    props.directory = [...directory];
-    await flush();
-    expect(emitted.named).toHaveLength(1);
-  });
-
-  it("drops a resolution that newer aggregations superseded", async () => {
-    let resolveFirst!: (value: unknown) => void;
-    const service = makeService({
-      getStructure: vi
-        .fn()
-        .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
-        .mockResolvedValue({ acronym: "ONERA" }),
-    });
-    const { el, props, flush } = mountLanding(
-      { aggregations: producerBuckets(["enac", 1]) },
-      service
-    );
-    await flush();
-    props.aggregations = producerBuckets(["onera", 1]);
-    await flush();
-    expect(cardTitles(el)).toEqual(["ONERA"]);
-
-    resolveFirst({ acronym: "ENAC" });
-    await flush();
-    expect(cardTitles(el)).toEqual(["ONERA"]);
+    expect(cardTitles(el)).toEqual(["Institute"]);
+    expect(el.querySelector(".browse-card-name")).toBeNull();
   });
 
   it("repaints when the aggregations change", async () => {
+    nameIsae();
     const { el, props, flush } = mountLanding({
       aggregations: producerBuckets(["isae-supaero", 2]),
-      directory,
     });
     await flush();
     props.aggregations = {};

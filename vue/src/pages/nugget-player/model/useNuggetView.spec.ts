@@ -31,6 +31,7 @@ import {
   makeConfig,
   type FakeService,
 } from "@/test/widgetFixtures";
+import { resetCatalogueLabels, structureName } from "@/entities/catalogue";
 
 let mounted: Mounted | null = null;
 let state: ReturnType<typeof useNuggetView>;
@@ -50,24 +51,38 @@ async function mountWith(service: FakeService) {
 
 describe("useNuggetView", () => {
   afterEach(() => {
+    resetCatalogueLabels();
     mounted?.unmount();
     mounted = null;
     vi.restoreAllMocks();
   });
 
-  it("loads and enriches the activity's Nugget on mount", async () => {
+  it("loads the activity's Nugget on mount and names it from its labels", async () => {
     const service = makeService({
-      viewNugget: vi
-        .fn()
-        .mockResolvedValue(makeNugget({ authors_data: undefined })),
-      getPerson: vi.fn().mockResolvedValue({ firstname: "Ada" }),
-      getDomain: vi.fn().mockResolvedValue({ id: "d1", label: "Aero" }),
+      viewNugget: vi.fn().mockResolvedValue(
+        makeNugget({
+          authors_data: undefined,
+          domains_data: undefined,
+          managing_structures: ["s1"],
+          labels: {
+            structures: { s1: { acronym: "INST" } },
+            persons: { a1: { firstname: "Ada", lastname: "" } },
+            domains: { d1: "Aero" },
+          },
+        })
+      ),
     });
     const { nugget, loading, error } = await mountWith(service);
+    expect(service.viewNugget).toHaveBeenCalledTimes(1);
     expect(service.viewNugget).toHaveBeenCalledWith(42);
     expect(loading.value).toBe(false);
     expect(error.value).toBeNull();
-    expect(nugget.value?.authors_data).toEqual([{ firstname: "Ada" }]);
+    expect(nugget.value?.authors_data).toEqual([
+      { email: "a1", firstname: "Ada", lastname: "", bio: "" },
+    ]);
+    expect(nugget.value?.domains_data).toEqual([{ id: "d1", label: "Aero" }]);
+    // The About sheet names the producers from the catalogue labels.
+    expect(structureName("s1").acronym).toBe("INST");
   });
 
   it("keeps the message of an Error, or the text of anything else thrown", async () => {

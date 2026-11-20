@@ -120,17 +120,17 @@ describe("IntegrationCodeModal", () => {
     expect(confirmButton().disabled).toBe(true);
   });
 
-  it("links only the authors whose email is a real address", async () => {
+  it("lists the authors by name, without any email address", async () => {
     await openModal();
     const items = Array.from(document.querySelectorAll(".code-authors li"));
     expect(items.map((li) => li.querySelector("strong")?.textContent)).toEqual([
       "Ada Lovelace",
       "Alan Turing",
     ]);
-    expect(items[0].querySelector("a")?.getAttribute("href")).toBe(
-      "mailto:ada@example.com"
+    expect(document.querySelector(".code-authors a")).toBeNull();
+    expect(document.querySelector(".code-authors")?.textContent).not.toContain(
+      "@"
     );
-    expect(items[1].querySelector("a")).toBeNull();
   });
 
   it("says when no author can be contacted", async () => {

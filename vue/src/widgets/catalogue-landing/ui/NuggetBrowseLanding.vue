@@ -125,26 +125,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useNaasConfig, countsAreExact } from "@/shared/config";
 import { createMediaRouter } from "@/shared/api";
-import {
-  matchCachedProducer,
-  namedPayload,
-  namedPayloadChanged,
-  structureVisuals,
-  useStructureResolvers,
-} from "@/entities/catalogue";
-import type { NamedProducer } from "@/entities/catalogue";
-import { isOpaqueEntityKey, isRawEntityLabel } from "@/shared/lib";
-import type { CatalogueProducer } from "@/shared/config";
+import { structureName, structureVisuals } from "@/entities/catalogue";
+import { isOpaqueEntityKey } from "@/shared/lib";
 import type { AggregationResult } from "@/shared/api";
 
 const props = defineProps<{
   aggregations: Record<string, AggregationResult>;
   resultsCount?: number;
   loading?: boolean;
-  directory?: CatalogueProducer[];
 }>();
 
 const emit = defineEmits<{
@@ -152,12 +143,10 @@ const emit = defineEmits<{
     e: "select",
     payload: { facet: string; value: string; caption: string }
   ): void;
-  (e: "named", payload: { id: string; acronym: string; name: string }[]): void;
 }>();
 
 const config = useNaasConfig();
 const media = createMediaRouter(config.moodle_url, config.courseId);
-const { getStructureVisuals } = useStructureResolvers();
 
 const labels = computed(() => ({
   allNuggets: config.labels.all_nuggets,
@@ -176,16 +165,6 @@ interface ProducerCard {
   count: number;
 }
 
-const producers = ref<ProducerCard[]>([]);
-const resolvingProducers = ref(true);
-let producerLoad = 0;
-
-const producersLoading = computed(
-  () =>
-    resolvingProducers.value ||
-    (!!props.loading && producers.value.length === 0)
-);
-
 function bucketDocCount(bucket: {
   docCount?: number;
   doc_count?: number;
@@ -196,15 +175,27 @@ function bucketDocCount(bucket: {
   return Number(bucket.doc_count ?? 0);
 }
 
-const producerCount = computed(
-  () => props.aggregations.producers?.buckets?.length ?? 0
+/** One card per producer bucket, the largest first, named from the catalogue labels. */
+const producers = computed<ProducerCard[]>(() =>
+  [...(props.aggregations.producers?.buckets ?? [])]
+    .sort((a, b) => bucketDocCount(b) - bucketDocCount(a))
+    .map((bucket) => {
+      const key = String(bucket.key);
+      return {
+        id: key,
+        count: bucketDocCount(bucket),
+        ...structureVisuals(key, structureName(key), media),
+      };
+    })
 );
+
+const producersLoading = computed(
+  () => !!props.loading && producers.value.length === 0
+);
+
 const resultsCount = computed(() => Number(props.resultsCount ?? 0));
-// Skeletons show before the producer cards; reserve their number when known.
-const skeletonCount = computed(() =>
-  /* v8 ignore next -- @preserve */
-  producerCount.value > 0 ? producerCount.value : 6
-);
+// Skeletons show before the producer cards.
+const skeletonCount = 6;
 
 // NaaS counts are wrong under a licence filter (see licenceCounts.ts): hide them.
 const showCounts = countsAreExact(config.license_filter);
@@ -275,80 +266,6 @@ function cardHoverName(producer: ProducerCard): string {
   }
   return "";
 }
-
-function directoryVisuals(key: string) {
-  const row =
-    matchCachedProducer(props.directory, key) ??
-    matchCachedProducer(config.catalogue_snapshot?.producers, key);
-  if (!row) {
-    return null;
-  }
-  const visuals = structureVisuals(row, key, media);
-  const hasName =
-    (visuals.acronym && !isRawEntityLabel(visuals.acronym, key)) ||
-    (visuals.name && !isRawEntityLabel(visuals.name, key));
-  return hasName ? visuals : null;
-}
-
-/**
- * Last payload sent upstream. The parent folds it into the `directory` prop,
- * which re-runs the watcher below: re-emitting the same names would loop.
- */
-let lastNamed: NamedProducer[] = [];
-
-function publishNamed(cards: NamedProducer[]): void {
-  const named = namedPayload(cards, visibleLabel);
-  if (!named.length || !namedPayloadChanged(lastNamed, named)) {
-    return;
-  }
-  lastNamed = named;
-  emit("named", named);
-}
-
-watch(
-  [() => props.aggregations.producers?.buckets, () => props.directory],
-  async ([buckets]) => {
-    const load = ++producerLoad;
-    const list = [...(buckets ?? [])].sort(
-      (a, b) => bucketDocCount(b) - bucketDocCount(a)
-    );
-    if (!list.length) {
-      producers.value = [];
-      resolvingProducers.value = false;
-      return;
-    }
-    const painted = list.map((bucket) => {
-      const key = String(bucket.key);
-      const visuals =
-        directoryVisuals(key) ?? structureVisuals(null, key, media);
-      return {
-        id: key,
-        count: bucketDocCount(bucket),
-        ...visuals,
-      };
-    });
-    producers.value = painted;
-    resolvingProducers.value = false;
-    publishNamed(painted);
-    const missing = painted.filter((card) => !directoryVisuals(card.id));
-    if (!missing.length) {
-      return;
-    }
-    const resolved = await Promise.all(
-      missing.map(async (card) => {
-        const visuals = await getStructureVisuals(card.id);
-        return { ...card, ...visuals };
-      })
-    );
-    if (load !== producerLoad) {
-      return;
-    }
-    const byId = new Map(resolved.map((card) => [card.id, card]));
-    producers.value = producers.value.map((card) => byId.get(card.id) ?? card);
-    publishNamed(producers.value);
-  },
-  { immediate: true }
-);
 </script>
 
 <style scoped>

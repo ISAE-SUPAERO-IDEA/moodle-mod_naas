@@ -15,7 +15,7 @@
 
 /**
  * Pure helpers for search facet aggregations.
- * Labels for authors / producers / domains are resolved lazily by the filter UI.
+ * Labels for authors / producers / domains come from the catalogue labels.
  *
  * @copyright  2024 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -24,7 +24,7 @@
 import type { AggregationBucket, AggregationResult } from "@/shared/api";
 import { isRawEntityLabel } from "@/shared/lib";
 
-/** Facets whose bucket keys are entity ids and need a vocabulary lookup. */
+/** Facets whose bucket keys are entity ids, named by the catalogue labels. */
 export const NETWORK_LABEL_FACETS = new Set([
   "related_domains",
   "producers",
@@ -62,19 +62,20 @@ export interface MappedAggregation {
   buckets: AggregationBucket[];
   visible: boolean;
   showAll: boolean;
-  labelsResolved: boolean;
 }
 
 /**
- * Map one aggregation's raw buckets into UI rows. `labelForKey` is synchronous:
- * local lang strings, a previously resolved caption, or the raw key.
+ * Map one aggregation's raw buckets into UI rows. `labelForKey` gives the
+ * name of a value (lang string, catalogue label, fallback or raw key) and
+ * `titleForKey` an optional tooltip, such as a producer's full name.
  */
 export function mapAggregationBuckets(
   name: string,
   buckets: Array<{ key: string; docCount?: number; doc_count?: number }>,
   selectedKeys: string[],
   labelForKey: (key: string) => string,
-  preserved?: Pick<MappedAggregation, "visible" | "showAll" | "labelsResolved">
+  preserved?: Pick<MappedAggregation, "visible" | "showAll">,
+  titleForKey: (key: string) => string = () => ""
 ): MappedAggregation {
   const mapped = buckets.map((b) => {
     const docCount =
@@ -86,6 +87,7 @@ export function mapAggregationBuckets(
       selected: selectedKeys.includes(b.key),
       caption: captionForBucket(label, docCount),
       help: label,
+      title: titleForKey(b.key) || undefined,
       query_value: b.key,
       children: {} as Record<string, AggregationBucket>,
     };
@@ -98,7 +100,6 @@ export function mapAggregationBuckets(
     buckets: mapped,
     visible: preserved?.visible ?? false,
     showAll: preserved?.showAll ?? false,
-    labelsResolved: preserved?.labelsResolved ?? !facetNeedsNetworkLabels(name),
   };
 }
 
@@ -116,51 +117,6 @@ export function hasMoreAuthors(aggregation: MappedAggregation): boolean {
     aggregation.name === "authors" &&
     aggregation.buckets.length > AUTHOR_PREVIEW_LIMIT
   );
-}
-
-export function applyResolvedLabels(
-  aggregation: MappedAggregation,
-  labels: Record<string, string>,
-  titles: Record<string, string> = {}
-): MappedAggregation {
-  const buckets = aggregation.buckets.map((bucket) => {
-    const label = labels[bucket.key] ?? bucket.help ?? bucket.key;
-    return {
-      ...bucket,
-      help: label,
-      title: titles[bucket.key] || bucket.title,
-      caption: captionForBucket(label, bucket.docCount),
-    };
-  });
-  buckets.sort(compareBucketCaptions);
-  const labelsResolved = buckets.every(
-    (bucket) => !isRawEntityLabel(bucket.help, bucket.key)
-  );
-  return { ...aggregation, buckets, labelsResolved };
-}
-
-/**
- * Give a fallback label to every key that is still unnamed after resolution.
- *
- * The label is then reused by the filter list, the active-filter chip and later
- * openings of the panel, so an unknown author or producer is neither shown as
- * a raw hash nor requested again.
- *
- * @returns A copy of `labels` with the fallbacks added.
- */
-export function withFallbackLabels(
-  labels: Record<string, string>,
-  keys: string[],
-  fallback: string
-): Record<string, string> {
-  const next = { ...labels };
-  for (const key of keys) {
-    const label = next[key];
-    if (!label || isRawEntityLabel(label, key)) {
-      next[key] = fallback;
-    }
-  }
-  return next;
 }
 
 export type NetworkAggregations = Record<string, AggregationResult | undefined>;

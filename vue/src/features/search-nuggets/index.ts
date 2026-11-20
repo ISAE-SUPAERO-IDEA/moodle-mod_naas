@@ -14,12 +14,15 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Public API of features/search-nuggets: the Nugget search (cache first, then
- * a background check) and the state of the search query.
+ * Public API of features/search-nuggets: the Nugget search (one live call
+ * per query) and the state of the search query.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 export { useNuggetSearch } from "./model/useNuggetSearch";
-export { useSearchWidgetQuery } from "./model/useSearchWidgetQuery";
+export {
+  allNuggetsSearch,
+  useSearchWidgetQuery,
+} from "./model/useSearchWidgetQuery";

@@ -38,7 +38,6 @@ function baseProps() {
     nuggets: [aircraft],
     loading: false,
     loadingMore: false,
-    revalidating: false,
     hasMore: false,
     selectedId: null as string | null,
     filters: {} as Record<string, string[]>,
@@ -133,7 +132,7 @@ describe("NuggetSearchResults", () => {
     expect(emitted.select).toEqual([[aircraft]]);
   });
 
-  it("says when it loads, and more quietly when it checks for updates", async () => {
+  it("says when it loads a page or the next one", async () => {
     const { el, props, flush } = mountResults({ loading: true });
     const status = () => el.querySelectorAll('[role="status"]');
     expect(status()).toHaveLength(1);
@@ -141,18 +140,10 @@ describe("NuggetSearchResults", () => {
 
     props.loading = false;
     props.loadingMore = true;
-    props.revalidating = true;
     await flush();
     expect(el.querySelector(".nugget-loading-banner")).not.toBeNull();
-    expect(el.querySelector(".nugget-refreshing-msg")).toBeNull();
 
     props.loadingMore = false;
-    await flush();
-    const quiet = el.querySelector(".nugget-refreshing-msg")!;
-    expect(quiet.getAttribute("aria-live")).toBe("polite");
-    expect(quiet.textContent?.trim()).toBe("Checking for updates");
-
-    props.revalidating = false;
     await flush();
     expect(status()).toHaveLength(0);
   });

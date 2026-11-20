@@ -50,6 +50,20 @@ export interface SearchWidgetQueryOptions {
   facetAggregations: Ref<Record<string, AggregationResult>>;
   /** Whether the end of the list is still in reach after a page loaded. */
   sentinelIsNear: () => boolean;
+  /**
+   * Show the catalogue landing's answer, which is the first page of All
+   * Nuggets, instead of sending the same search again. Returns null when
+   * there is no such answer (or it was already shown once).
+   */
+  showLandingResult?: () => SearchResult | null;
+}
+
+/** The query of the first page of All Nuggets, which the catalogue landing also runs. */
+export function allNuggetsSearch(): SearchOptions {
+  return withSearchPage(
+    { page_size: SEARCH_PAGE_SIZE, fulltext: "" },
+    SEARCH_FIRST_PAGE
+  );
 }
 
 /** A producer card (or "All Nuggets") picked on the catalogue landing. */
@@ -95,20 +109,23 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     )
   );
 
+  /** Take in the answer to the current query: facets of an unfiltered one, paging. */
+  function applyResult(result: SearchResult, append: boolean): void {
+    if (
+      !append &&
+      Object.keys(filters.value).length === 0 &&
+      result.aggregations
+    ) {
+      facetAggregations.value = result.aggregations;
+    }
+    const loaded = append ? nuggets.value.length : (result.items?.length ?? 0);
+    hasMore.value = loaded < result.results_count;
+  }
+
   async function doSearch(append = false): Promise<void> {
     const result = await search(searchOptions.value, append);
     if (result) {
-      if (
-        !append &&
-        Object.keys(filters.value).length === 0 &&
-        result.aggregations
-      ) {
-        facetAggregations.value = result.aggregations;
-      }
-      const loaded = append
-        ? nuggets.value.length
-        : (result.items?.length ?? 0);
-      hasMore.value = loaded < result.results_count;
+      applyResult(result, append);
     }
   }
 
@@ -181,10 +198,6 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     refreshResults();
   }
 
-  function onFilterCaptions(captions: Record<string, string>): void {
-    bucketCaptions.value = { ...bucketCaptions.value, ...captions };
-  }
-
   function removeFilter(key: string, value: string): void {
     const current = filters.value[key] ?? [];
     const updated = current.filter((v) => v !== value);
@@ -211,6 +224,12 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
       catalogueTab.value = "all";
       filters.value = {};
       bucketCaptions.value = {};
+      // The landing already asked NaaS for exactly this page.
+      const landing = options.showLandingResult?.();
+      if (landing) {
+        applyResult(landing, false);
+        return;
+      }
     } else {
       catalogueTab.value = "producers";
       filters.value = { [pick.facet]: [pick.value] };
@@ -242,7 +261,6 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     onClearSearch,
     onInput,
     onFilters,
-    onFilterCaptions,
     removeFilter,
     clearAllFilters,
     onBrowseSelect,

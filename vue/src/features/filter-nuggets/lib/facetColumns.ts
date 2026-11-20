@@ -24,7 +24,6 @@
 import type { AggregationBucket } from "@/shared/api";
 import {
   aggregationFor,
-  facetNeedsNetworkLabels,
   mapAggregationBuckets,
   selectedKeysFor,
   type MappedAggregation,
@@ -45,10 +44,10 @@ export const FACET_ORDER = [
 
 /** Synchronous label lookups used while building the columns. */
 export interface FacetLabelLookup {
-  /** Best label known locally for a bucket key (may still be the raw key). */
+  /** Name of a bucket key (may still be the raw key). */
   localLabel: (aggName: string, key: string) => string;
-  /** True when the local label is a human-readable name. */
-  hasHumanLabel: (aggName: string, key: string) => boolean;
+  /** Tooltip of a bucket key, "" for none. */
+  titleFor: (aggName: string, key: string) => string;
 }
 
 /**
@@ -78,10 +77,8 @@ export function buildFacetColumns(
         {
           visible: kept?.visible ?? false,
           showAll: kept?.showAll ?? false,
-          labelsResolved:
-            !facetNeedsNetworkLabels(name) ||
-            raw.buckets.every((b) => lookup.hasHumanLabel(name, b.key)),
-        }
+        },
+        (key) => lookup.titleFor(name, key)
       )
     );
   }

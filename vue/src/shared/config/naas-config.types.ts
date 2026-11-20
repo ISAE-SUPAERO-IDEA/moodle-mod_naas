@@ -20,15 +20,6 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import type {
-  CatalogueVocabulary,
-  CatalogueStamp,
-  CatalogueFacetLabels,
-  SearchResult,
-} from "../api";
-
-export type { CatalogueVocabulary };
-
 export interface NaasLabelsMetadata {
   preview: string;
   description: string;
@@ -120,7 +111,6 @@ export interface NaasLabels {
   view_as_list: string;
   browse_help?: string;
   back_to_catalogue: string;
-  checking_updates: string;
   browse_nugget_count: string;
   browse_no_producers?: string;
   rating: {
@@ -131,32 +121,6 @@ export interface NaasLabels {
     value: string;
   };
   metadata: NaasLabelsMetadata;
-}
-
-export interface CatalogueProducer {
-  structure_id?: string;
-  uuid?: string;
-  uid?: string;
-  id?: string;
-  name?: string;
-  acronym?: string;
-  structure_thumbnail_url?: string;
-  structure_banner_url?: string;
-  /** Nugget count from the last landing aggregation, when known. */
-  count?: number;
-  /** Seen in the aggregations but not yet resolved to a real name/logo. */
-  needs_resolve?: boolean;
-  seen_at?: number;
-}
-
-export interface CatalogueSnapshot {
-  warmed_at?: number;
-  max_modification_date?: string;
-  search?: SearchResult;
-  producers?: CatalogueProducer[];
-  producers_digest?: string;
-  stamp?: CatalogueStamp | null;
-  labels?: CatalogueFacetLabels;
 }
 
 export interface LicenseFilterConfig {
@@ -171,7 +135,6 @@ export interface NaasConfig {
   cm_id: number;
   courseId: number;
   nugget_id?: string;
-  catalogue_snapshot?: CatalogueSnapshot | null;
   license_filter?: LicenseFilterConfig;
   /** Institute configured in the plugin: picks its licence in the About sheet. */
   structure_id?: string;

@@ -21,33 +21,22 @@
  */
 
 import type {
-  CatalogueCheck,
   Nugget,
-  SearchMode,
   SearchOptions,
   SearchResult,
   XapiParams,
 } from "./types/nugget.types";
-import type { Person } from "./types/person.types";
-import type { Domain } from "./types/domain.types";
-import type { Structure } from "./types/structure.types";
 
 export interface INaasApiService {
-  getNugget(
-    nuggetId: string,
-    courseId: number,
-    mode?: SearchMode
-  ): Promise<Nugget>;
+  /** The default version of a Nugget, with the names it shows (live). */
+  getNugget(nuggetId: string, courseId: number): Promise<Nugget>;
+  /** Same as getNugget for the activity's Nugget; records the view event. */
   viewNugget(cmId: number): Promise<Nugget>;
-  getPerson(personKey: string, courseId: number): Promise<Person>;
-  getDomain(domainKey: string, courseId: number): Promise<Domain>;
-  getStructure(structureKey: string, courseId: number): Promise<Structure>;
+  /** One page of cards, the facets and the names they show (live). */
   searchNuggets(
     searchOptions: SearchOptions,
-    courseId: number,
-    mode?: SearchMode
+    courseId: number
   ): Promise<SearchResult>;
-  checkCatalogue(courseId: number): Promise<CatalogueCheck>;
   getNuggetPreview(versionId: string, courseId: number): Promise<string>;
   postXapiStatement(params: XapiParams): Promise<void>;
 }

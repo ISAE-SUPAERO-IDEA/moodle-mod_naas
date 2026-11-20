@@ -25,6 +25,7 @@ import { ref } from "vue";
 import {
   SEARCH_PAGE_SIZE,
   TYPING_DEBOUNCE_MS,
+  allNuggetsSearch,
   useSearchWidgetQuery,
 } from "./useSearchWidgetQuery";
 import { makeNugget, makeSearchResult } from "@/test/widgetFixtures";
@@ -42,7 +43,14 @@ const levels: Record<string, AggregationResult> = {
 } as unknown as Record<string, AggregationResult>;
 
 /** A query wired to a fake search that appends pages like useNuggetSearch. */
-function setup(results: Array<SearchResult | null> = [], near = false) {
+function setup(
+  results: Array<SearchResult | null> = [],
+  near = false,
+  landing: Pick<
+    Parameters<typeof useSearchWidgetQuery>[0],
+    "showLandingResult"
+  > = {}
+) {
   const nuggets = ref<Nugget[]>([]);
   const loading = ref(false);
   const loadingMore = ref(false);
@@ -64,6 +72,7 @@ function setup(results: Array<SearchResult | null> = [], near = false) {
     loadingMore,
     facetAggregations,
     sentinelIsNear,
+    ...landing,
   });
   return {
     query,
@@ -87,7 +96,7 @@ afterEach(() => {
 });
 
 describe("useSearchWidgetQuery", () => {
-  it("starts on the landing with an empty first-page query", () => {
+  it("starts on the landing with the first page of All Nuggets", () => {
     const { query } = setup();
     expect(query.showingBrowse.value).toBe(true);
     expect(query.activeFilterCount.value).toBe(0);
@@ -95,6 +104,7 @@ describe("useSearchWidgetQuery", () => {
       page_size: SEARCH_PAGE_SIZE,
       fulltext: "",
     });
+    expect(allNuggetsSearch()).toEqual(query.searchOptions.value);
   });
 
   it("searches typed text once typing pauses, leaving the landing", async () => {
@@ -138,7 +148,7 @@ describe("useSearchWidgetQuery", () => {
 
   it("applies panel filters, merging their captions", () => {
     const { query, search } = setup();
-    query.onFilterCaptions({ fr: "French" });
+    query.onFilters({ language: ["fr"] }, { fr: "French" });
     query.onFilters({ level: ["beginner"] }, { beginner: "Beginner" });
     expect(query.bucketCaptions.value).toEqual({
       fr: "French",
@@ -159,7 +169,7 @@ describe("useSearchWidgetQuery", () => {
       beginner: "Beginner",
     });
     expect(query.showingBrowse.value).toBe(false);
-    expect(search).toHaveBeenCalledTimes(2);
+    expect(search).toHaveBeenCalledTimes(3);
   });
 
   it("removes one value of a filter, then the whole filter", () => {
@@ -337,5 +347,59 @@ describe("useSearchWidgetQuery", () => {
       await ctx.query.loadMore();
       expect(ctx.search).toHaveBeenCalledTimes(3);
     });
+  });
+});
+
+describe("All Nuggets after the catalogue landing", () => {
+  const landingAnswer = makeSearchResult([aircraft], {
+    results_count: 30,
+    aggregations: levels,
+  });
+
+  function withLanding(answer: SearchResult | null = landingAnswer) {
+    let unused = answer;
+    const showLandingResult = vi.fn(() => {
+      const taken = unused;
+      unused = null;
+      if (taken) {
+        ctx.nuggets.value = taken.items;
+      }
+      return taken;
+    });
+    const ctx = setup([makeSearchResult([orbital])], false, {
+      showLandingResult,
+    });
+    return { ...ctx, showLandingResult };
+  }
+
+  it("shows the landing's answer without searching again", () => {
+    const { query, search, nuggets, facetAggregations } = withLanding();
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    expect(search).not.toHaveBeenCalled();
+    expect(nuggets.value).toEqual([aircraft]);
+    expect(facetAggregations.value).toEqual(levels);
+    expect(query.hasMore.value).toBe(true);
+    expect(query.showingBrowse.value).toBe(false);
+  });
+
+  it("searches live the next time, and when the landing has no answer", async () => {
+    const { query, search, nuggets } = withLanding();
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    query.backToBrowse();
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    await flush();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(nuggets.value).toEqual([orbital]);
+
+    const failed = withLanding(null);
+    failed.query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    expect(failed.search).toHaveBeenCalledTimes(1);
+  });
+
+  it("never uses it for a producer", () => {
+    const { query, search, showLandingResult } = withLanding();
+    query.onBrowseSelect({ facet: "producers", value: "isae", caption: "I" });
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(showLandingResult).not.toHaveBeenCalled();
   });
 });

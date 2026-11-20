@@ -15,11 +15,11 @@
 
 /**
  * Public API of widgets/catalogue-landing: the producers of the catalogue,
- * shown before any search, and the background check that keeps them current.
+ * shown before any search, and the live search that lists them.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-export { useCatalogueCheck } from "./model/useCatalogueCheck";
+export { useCatalogueLanding } from "./model/useCatalogueLanding";
 export { default as NuggetBrowseLanding } from "./ui/NuggetBrowseLanding.vue";

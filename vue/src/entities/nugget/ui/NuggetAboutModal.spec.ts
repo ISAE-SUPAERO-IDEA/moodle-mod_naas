@@ -31,7 +31,26 @@ import {
   makeService,
   providers,
 } from "@/test/widgetFixtures";
+import * as catalogue from "@/entities/catalogue/@x/nugget";
 import type { Nugget } from "@/shared/api";
+
+type Names = Record<string, { name: string; acronym: string }>;
+
+/** The catalogue labels, as a reactive map the tests fill. */
+vi.mock("@/entities/catalogue/@x/nugget", async () => {
+  const { reactive } = await import("vue");
+  const names: Names = reactive({});
+  return {
+    names,
+    structureName: (key: string) => names[key] ?? { name: "", acronym: "" },
+  };
+});
+
+const names = (catalogue as unknown as { names: Names }).names;
+
+function nameStructures(entries: Names): void {
+  Object.assign(names, entries);
+}
 
 let mounted: Mounted | null = null;
 
@@ -74,6 +93,7 @@ const fullNugget = makeNugget({
 
 describe("NuggetAboutModal", () => {
   afterEach(() => {
+    for (const key of Object.keys(names)) delete names[key];
     mounted?.unmount();
     mounted = null;
     document.body.innerHTML = "";
@@ -291,42 +311,41 @@ describe("NuggetAboutModal", () => {
     );
   });
 
-  it("names the producing institutes", async () => {
-    const service = makeService({
-      getStructure: vi
-        .fn()
-        .mockImplementation((key: string) =>
-          Promise.resolve({ structure_id: key, acronym: key.toUpperCase() })
-        ),
+  it("names the producing institutes from the catalogue labels", async () => {
+    nameStructures({
+      isae: { name: "ISAE-SUPAERO", acronym: "ISAE" },
+      enac: { name: "École nationale de l'aviation civile", acronym: "" },
     });
+    const config = makeConfig();
+    config.labels.metadata.producer = "Producer";
+    const { dialog } = await openAbout(
+      makeNugget({ managing_structures: ["isae", "enac", "isae", "onera"] }),
+      config
+    );
+    expect(facts(dialog)).toContain(
+      "Producer: ISAE, École nationale de l'aviation civile, onera"
+    );
+  });
+
+  it("names a producer as soon as its label arrives", async () => {
     const config = makeConfig();
     config.labels.metadata.producer = "Producer";
     const { dialog, flush } = await openAbout(
-      makeNugget({ managing_structures: ["isae", "enac", "isae"] }),
-      config,
-      service
+      makeNugget({ managing_structures: ["s1"] }),
+      config
     );
+    expect(facts(dialog)).toContain("Producer: s1");
+    nameStructures({ s1: { name: "", acronym: "INST" } });
     await flush();
-    expect(facts(dialog)).toContain("Producer: ISAE, ENAC");
+    expect(facts(dialog)).toContain("Producer: INST");
   });
 
-  it("ignores producer names that arrive for a Nugget already replaced", async () => {
-    let answer: (value: unknown) => void = () => {};
-    const service = makeService({
-      getStructure: vi.fn(() => new Promise((resolve) => (answer = resolve))),
-    });
+  it("reads the producers of an older Nugget payload", async () => {
     const config = makeConfig();
     config.labels.metadata.producer = "Producer";
-    const { props, dialog, flush } = await openAbout(
-      makeNugget({ managing_structures: ["slow"] }),
-      config,
-      service
-    );
-    props.nugget = makeNugget({ name: "Other", managing_structures: [] });
-    await flush();
-    answer({ acronym: "SLOW" });
-    await flush();
-    expect(dialog.textContent).not.toContain("SLOW");
+    const legacy = makeNugget({ producers: ["old", ""] });
+    const { dialog } = await openAbout(legacy, config);
+    expect(facts(dialog)).toContain("Producer: old");
   });
 
   it("shows the partner, linked only to a web address", async () => {

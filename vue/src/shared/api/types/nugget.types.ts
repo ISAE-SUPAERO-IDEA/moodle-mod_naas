@@ -35,7 +35,6 @@ export interface Nugget {
   authors_data?: Person[];
   domains: string[];
   domains_data?: Domain[];
-  domainsData?: Domain[];
   language: string;
   multilanguages: NuggetLanguage[];
   version_id: string;
@@ -58,8 +57,8 @@ export interface Nugget {
   modification_date?: string;
   nugget_thumbnail_url: string;
   displayinfo?: string;
-  vocabulary?: CatalogueVocabulary;
-  _cache?: NuggetCacheMeta;
+  /** Names of the producers, authors and domains of this Nugget (get_nugget, view_nugget). */
+  labels?: CatalogueLabels;
 }
 
 /** An entry of a Nugget's access_licences. */
@@ -67,16 +66,6 @@ export interface AccessLicence {
   structure_id?: string;
   is_open_access?: boolean;
   rights?: string[];
-}
-
-/** Freshness of a cached Nugget document, per NUGGET_SELECTION_CACHE.md. */
-export interface NuggetCacheMeta {
-  hit: boolean;
-  cached_at: number;
-  digest: {
-    modification_date: string;
-    version_id: string;
-  };
 }
 
 export interface AggregationBucket {
@@ -94,68 +83,40 @@ export interface AggregationResult {
   buckets: AggregationBucket[];
 }
 
-/**
- * Author and domain records denormalised server-side from the vocabulary MUC
- * and deduplicated across the hits, so a card paints without N+1 lookups.
- */
-export interface CatalogueVocabulary {
-  persons?: Record<string, Person>;
-  domains?: Record<string, Domain>;
+/** Name of a structure (a producer). */
+export interface StructureLabel {
+  name?: string | null;
+  acronym?: string | null;
+}
+
+/** Name of a person (an author); the biography only comes for the authors of a card. */
+export interface PersonLabel {
+  firstname?: string | null;
+  lastname?: string | null;
+  bio?: string | null;
 }
 
 /**
- * Identity of a result page. The same query compared against itself at the
- * same page size moves this whenever a Nugget is added, removed or edited.
+ * Names NaaS sends with a search or a Nugget, keyed by the ids the cards and
+ * the producers, authors and related_domains buckets carry.
  */
-export interface SearchFreshness {
-  results_count: number;
-  id_digest: string;
-  max_modification_date: string;
-}
-
-export interface SearchCacheMeta {
-  hit: boolean;
-  cached_at: number;
-  digest: SearchFreshness;
+export interface CatalogueLabels {
+  /** Structure id → name and acronym. */
+  structures?: Record<string, StructureLabel>;
+  /** Encrypted email key → first and last name. */
+  persons?: Record<string, PersonLabel>;
+  /** Domain code → label. */
+  domains?: Record<string, string>;
 }
 
 export interface SearchResult {
   items: Nugget[];
   results_count: number;
   aggregations: Record<string, AggregationResult>;
-  vocabulary?: CatalogueVocabulary;
-  _cache?: SearchCacheMeta;
+  page?: number;
+  pages?: number;
+  labels?: CatalogueLabels;
 }
-
-/** cache_first serves a stored page; revalidate forces a live NaaS call. */
-export type SearchMode = "cache_first" | "revalidate";
-
-/**
- * Landing probe result. Costs one search hit and carries the whole producer
- * strip, because aggregations span the match set rather than the page.
- */
-export interface CatalogueCheck {
-  stamp?: CatalogueStamp | null;
-  producers_digest: string;
-  producers: unknown[];
-  aggregations: Record<string, AggregationResult>;
-  results_count: number;
-  labels?: CatalogueFacetLabels;
-  from_cache?: boolean;
-}
-
-/** Catalogue-wide freshness from the sorted page_size=1 probe. */
-export interface CatalogueStamp {
-  results_count: number;
-  newest_modification_date: string;
-}
-
-export type CatalogueFacetLabels = {
-  producers?: Record<string, string>;
-  related_domains?: Record<string, string>;
-  authors?: Record<string, string>;
-  [facet: string]: Record<string, string> | undefined;
-};
 
 export interface SearchOptions {
   page?: number;

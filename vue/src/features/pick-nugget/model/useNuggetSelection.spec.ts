@@ -111,36 +111,25 @@ describe("useNuggetSelection", () => {
   });
 
   describe("restoreSavedNugget", () => {
-    it("paints a cached hit at once, then the reloaded and newer documents", async () => {
+    it("shows a skeleton, then the Nugget as NaaS returns it now", async () => {
       const form = addForm("n-aircraft");
       const s = useNuggetSelection();
-      const newer = makeNugget({ name: "Aircraft design, 2nd edition" });
       let resolve: (n: Nugget | null) => void = () => {};
-      let revalidated: (n: Nugget) => void = () => {};
       const loader = {
-        seedFromCache: vi.fn(() => aircraft),
         getNuggetById: vi.fn(
-          (_id: string, onRevalidated?: (n: Nugget) => void) => {
-            revalidated = onRevalidated!;
-            return new Promise<Nugget | null>((r) => (resolve = r));
-          }
+          () => new Promise<Nugget | null>((r) => (resolve = r))
         ),
       };
       const done = s.restoreSavedNugget("n-aircraft", loader);
       expect(form.getAttribute("data-naas-details")).toBe("visible");
       expect(s.selectedId.value).toBe("n-aircraft");
-      expect(s.selectedNugget.value).toEqual(aircraft);
-      expect(s.selectedNuggetLoading.value).toBe(false);
-      expect(loader.getNuggetById).toHaveBeenCalledWith(
-        "n-aircraft",
-        expect.any(Function)
-      );
+      expect(s.selectedNugget.value).toBeNull();
+      expect(s.selectedNuggetLoading.value).toBe(true);
+      expect(loader.getNuggetById).toHaveBeenCalledWith("n-aircraft");
 
-      revalidated(newer);
-      expect(s.selectedNugget.value).toEqual(newer);
-      resolve(orbital);
+      resolve(aircraft);
       await done;
-      expect(s.selectedNugget.value).toEqual(orbital);
+      expect(s.selectedNugget.value).toEqual(aircraft);
       expect(s.selectedNuggetLoading.value).toBe(false);
     });
 
@@ -148,7 +137,6 @@ describe("useNuggetSelection", () => {
       const s = useNuggetSelection();
       let resolve: (n: Nugget | null) => void = () => {};
       const done = s.restoreSavedNugget("n-gone", {
-        seedFromCache: () => null,
         getNuggetById: () => new Promise((r) => (resolve = r)),
       });
       expect(s.selectedNuggetLoading.value).toBe(true);
@@ -222,7 +210,6 @@ describe("useNuggetSelection with an integration code", () => {
       savedNuggetId: "n-aircraft",
     });
     await s.restoreSavedNugget("n-aircraft", {
-      seedFromCache: () => null,
       getNuggetById: async () => aircraft,
     });
     expect(s.selectedNugget.value).toEqual(aircraft);
@@ -232,13 +219,8 @@ describe("useNuggetSelection with an integration code", () => {
   it("asks again for the code of a Nugget that Moodle posted back after a refused save", async () => {
     addForm("n-aircraft", "The integration code is missing or does not match.");
     const s = useNuggetSelection({ requireIntegrationCode: true });
-    let revalidated: (n: Nugget) => void = () => {};
     await s.restoreSavedNugget("n-aircraft", {
-      seedFromCache: () => aircraft,
-      getNuggetById: async (_id, onRevalidated) => {
-        revalidated = onRevalidated!;
-        return aircraft;
-      },
+      getNuggetById: async () => aircraft,
     });
     expect(s.selectedNugget.value).toBeNull();
     expect(s.selectedId.value).toBeNull();
@@ -247,9 +229,5 @@ describe("useNuggetSelection with an integration code", () => {
     expect(s.formError.value).toBe(
       "The integration code is missing or does not match."
     );
-
-    // A newer document arriving later must not bring the refused pick back.
-    revalidated(makeNugget({ name: "Newer" }));
-    expect(s.selectedNugget.value).toBeNull();
   });
 });

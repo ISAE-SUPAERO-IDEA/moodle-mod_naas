@@ -22,10 +22,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  withFallbackLabels,
   AUTHOR_PREVIEW_LIMIT,
   aggregationFor,
-  applyResolvedLabels,
   captionForBucket,
   facetNeedsNetworkLabels,
   hasMoreAuthors,
@@ -55,37 +53,31 @@ describe("searchAggregations", () => {
       (key) => ({ advanced: "Advanced", beginner: "Beginner" })[key] ?? key
     );
 
-    expect(mapped.labelsResolved).toBe(true);
     expect(mapped.buckets[0].key).toBe("advanced");
     expect(mapped.buckets[0].selected).toBe(true);
     expect(mapped.buckets[0].query_value).toBe("advanced");
     expect(mapped.buckets[0].caption).toBe("Advanced (4)");
     expect(mapped.buckets[1].caption).toBe("Beginner (20)");
+    expect(mapped.buckets[0].title).toBeUndefined();
   });
 
-  it("keeps raw keys for author facets until labels are resolved lazily", () => {
+  it("gives a value the tooltip the lookup has for it", () => {
     const mapped = mapAggregationBuckets(
-      "authors",
-      [{ key: "author-1", docCount: 2 }],
+      "producers",
+      [
+        { key: "isae", docCount: 2 },
+        { key: "lab", docCount: 1 },
+      ],
       [],
-      (key) => key
+      (key) => key.toUpperCase(),
+      undefined,
+      (key) => (key === "isae" ? "ISAE-SUPAERO" : "")
     );
-    expect(mapped.labelsResolved).toBe(false);
-    expect(mapped.buckets[0].caption).toBe("author-1 (2)");
-
-    const resolved = applyResolvedLabels(mapped, {
-      "author-1": "ADA LOVELACE",
+    expect(mapped.buckets[0]).toMatchObject({
+      caption: "ISAE (2)",
+      title: "ISAE-SUPAERO",
     });
-    expect(resolved.labelsResolved).toBe(true);
-    expect(resolved.buckets[0].caption).toBe("ADA LOVELACE (2)");
-
-    const withTitle = applyResolvedLabels(
-      mapped,
-      { "author-1": "ISAE" },
-      { "author-1": "ISAE-SUPAERO" }
-    );
-    expect(withTitle.buckets[0].caption).toBe("ISAE (2)");
-    expect(withTitle.buckets[0].title).toBe("ISAE-SUPAERO");
+    expect(mapped.buckets[1].title).toBeUndefined();
   });
 
   it("reads snake_case doc_count from the API payload", () => {
@@ -116,36 +108,12 @@ describe("searchAggregations", () => {
       [{ key: "a1", docCount: 1 }],
       [],
       (key) => key,
-      { visible: true, showAll: true, labelsResolved: true }
+      { visible: true, showAll: true }
     );
-    expect(mapped).toMatchObject({
-      visible: true,
-      showAll: true,
-      labelsResolved: true,
-    });
+    expect(mapped).toMatchObject({ visible: true, showAll: true });
   });
 
-  it("falls back to the bucket key when neither a label nor a help exists", () => {
-    const resolved = applyResolvedLabels(
-      {
-        name: "producers",
-        buckets: [{ key: "isae", docCount: 3, title: "ISAE-SUPAERO" }],
-        visible: false,
-        showAll: false,
-        labelsResolved: false,
-      },
-      {}
-    );
-    expect(resolved.buckets[0]).toMatchObject({
-      help: "isae",
-      caption: "isae (3)",
-      title: "ISAE-SUPAERO",
-    });
-    // The caption is still the raw key, so the facet waits for a real name.
-    expect(resolved.labelsResolved).toBe(false);
-  });
-
-  it("keeps resolved author names ahead of leftover hashes in the preview", () => {
+  it("keeps named authors ahead of leftover hashes in the preview", () => {
     const hash = "0123456789abcdef0123456789abcdef";
     const mapped = mapAggregationBuckets(
       "authors",
@@ -154,13 +122,10 @@ describe("searchAggregations", () => {
         { key: "author-1", docCount: 2 },
       ],
       [],
-      (key) => key
+      (key) => (key === "author-1" ? "ADA LOVELACE" : key)
     );
-    const resolved = applyResolvedLabels(mapped, {
-      "author-1": "ADA LOVELACE",
-    });
-    expect(resolved.buckets[0].caption).toBe("ADA LOVELACE (2)");
-    expect(visibleBuckets(resolved)[0].help).toBe("ADA LOVELACE");
+    expect(mapped.buckets[0].caption).toBe("ADA LOVELACE (2)");
+    expect(visibleBuckets(mapped)[0].help).toBe("ADA LOVELACE");
   });
 
   it("previews the first author buckets until show-all", () => {
@@ -219,29 +184,5 @@ describe("searchAggregations", () => {
       undefined
     );
     expect(selectedKeysFor({}, "related_domains")).toEqual([]);
-  });
-
-  describe("withFallbackLabels", () => {
-    const hash = "a3f5c2e19b7d4e6f8a0b1c2d3e4f5a6b";
-
-    it("names unresolved and raw keys with the fallback, keeps real names", () => {
-      expect(
-        withFallbackLabels(
-          { "jane@example.test": "Jane Doe", [hash]: hash },
-          ["jane@example.test", hash, "missing"],
-          "Unknown author"
-        )
-      ).toEqual({
-        "jane@example.test": "Jane Doe",
-        [hash]: "Unknown author",
-        missing: "Unknown author",
-      });
-    });
-
-    it("does not modify the labels it receives", () => {
-      const labels = { k: "" };
-      withFallbackLabels(labels, ["k"], "Unknown producer");
-      expect(labels).toEqual({ k: "" });
-    });
   });
 });

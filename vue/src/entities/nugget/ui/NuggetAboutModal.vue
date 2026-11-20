@@ -253,10 +253,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, ref, useId } from "vue";
 import { formatShortDate, fillLabel } from "@/shared/lib";
 import { licenceRights, rightsCaption } from "../lib/nuggetLicence";
-import { useStructureResolvers } from "@/entities/catalogue/@x/nugget";
+import { structureName } from "@/entities/catalogue/@x/nugget";
 import { useModalA11y } from "@/shared/ui";
 import { useNaasConfig } from "@/shared/config";
 import { createMediaRouter } from "@/shared/api";
@@ -337,25 +337,14 @@ const partnerUrl = computed(() => {
   return /^https?:\/\//i.test(url) ? url : "";
 });
 
-/** Producing institutes, named from the catalogue snapshot or Moodle. */
-const producerNames = ref<string[]>([]);
-const { getStructureAcronym } = useStructureResolvers();
-watch(
-  () => [props.visible, props.nugget] as const,
-  async ([visible, nugget]) => {
-    if (!visible) {
-      return;
-    }
-    const keys = [
-      ...new Set(nugget.managing_structures ?? nugget.producers ?? []),
-    ].filter(Boolean);
-    const names = await Promise.all(keys.map(getStructureAcronym));
-    // Ignore an answer for a Nugget that was replaced in the meantime.
-    if (props.nugget === nugget) {
-      producerNames.value = names.filter(Boolean);
-    }
-  },
-  { immediate: true }
+/** Producing institutes, named from the labels NaaS sent with the Nugget. */
+const producerNames = computed(() =>
+  [...new Set(props.nugget.managing_structures ?? props.nugget.producers ?? [])]
+    .filter(Boolean)
+    .map((key) => {
+      const names = structureName(key);
+      return names.acronym || names.name || key;
+    })
 );
 
 /** The left column: what the Nugget teaches and who wrote it. */

@@ -53,7 +53,7 @@
         >{{ config.labels.error_generic_user_message }} —
         {{ catalogueError.message }}</span
       >
-      <button class="btn btn-sm btn-outline-danger" @click="retryCatalogue()">
+      <button class="btn btn-sm btn-outline-danger" @click="loadCatalogue()">
         {{ config.labels.retry }}
       </button>
     </div>
@@ -66,13 +66,14 @@
         v-model:open="filtersOpen"
         :active-filter-count="activeFilterCount"
         :aggregations="facetAggregations"
-        :labels="facetLabels"
         :active-filters="filters"
-        :loading="loading && Object.keys(facetAggregations).length === 0"
+        :loading="
+          (loading || catalogueLoading) &&
+          Object.keys(facetAggregations).length === 0
+        "
         @typing="onInput"
         @clear="onClearSearch"
         @filters="onFilters"
-        @captions="onFilterCaptions"
       />
 
       <NuggetBrowseLanding
@@ -80,9 +81,7 @@
         :aggregations="facetAggregations"
         :results-count="catalogueResultsCount"
         :loading="catalogueLoading"
-        :directory="producerDirectory"
         @select="onBrowseSelect"
-        @named="onProducersNamed"
       />
 
       <!-- Filter chips + nugget grid -->
@@ -94,7 +93,6 @@
         :nuggets="nuggets"
         :loading="loading"
         :loading-more="loadingMore"
-        :revalidating="revalidating"
         :has-more="hasMore"
         :selected-id="selectedId"
         :filters="filters"
@@ -130,13 +128,14 @@ import type { Nugget } from "@/shared/api";
 import { NuggetSearchBar } from "@/widgets/search-bar";
 import {
   NuggetBrowseLanding,
-  useCatalogueCheck,
+  useCatalogueLanding,
 } from "@/widgets/catalogue-landing";
 import { NuggetSearchResults } from "@/widgets/search-results";
 import { NuggetSelectedPanel } from "@/widgets/selected-nugget";
 import { useNaasConfig } from "@/shared/config";
 import { useMoodleService } from "@/shared/api";
 import {
+  allNuggetsSearch,
   useNuggetSearch,
   useSearchWidgetQuery,
 } from "@/features/search-nuggets";
@@ -148,43 +147,27 @@ import {
   useNuggetSelection,
   IntegrationCodeModal,
 } from "@/features/pick-nugget";
-import { useProducerDirectory } from "@/entities/catalogue";
 import "./naas-activity-form.css";
 
 const config = useNaasConfig();
 const service = useMoodleService();
-const {
-  nuggets,
-  loading,
-  loadingMore,
-  revalidating,
-  error,
-  search,
-  getNuggetById,
-  seedFromCache,
-  hydrateFromSnapshot,
-  holdRevalidation,
-  applyCatalogueStamp,
-  searchResult,
-} = useNuggetSearch();
+const { nuggets, loading, loadingMore, error, search, show, getNuggetById } =
+  useNuggetSearch();
 
 const filtersOpen = ref(false);
 const nuggetLayout = ref<"card" | "row">("card");
 
-const { producerDirectory, facetLabels, onProducersNamed, ...directory } =
-  useProducerDirectory(config.catalogue_snapshot);
 const {
   facetAggregations,
   catalogueResultsCount,
   catalogueLoading,
   catalogueError,
-  runCatalogueCheck,
-} = useCatalogueCheck({
+  loadCatalogue,
+  takeLandingResult,
+} = useCatalogueLanding({
   service,
   courseId: config.courseId,
-  snapshot: config.catalogue_snapshot,
-  directory,
-  applyCatalogueStamp,
+  searchOptions: allNuggetsSearch(),
 });
 
 /** The results list, which owns the infinite-scroll sentinel. */
@@ -196,7 +179,6 @@ const {
   bucketCaptions,
   activeFilterCount,
   showingBrowse,
-  searchOptions,
   hasMore,
   doSearch,
   loadMore,
@@ -204,7 +186,6 @@ const {
   onClearSearch,
   onInput,
   onFilters,
-  onFilterCaptions,
   removeFilter,
   clearAllFilters,
   onBrowseSelect,
@@ -216,6 +197,10 @@ const {
   loadingMore,
   facetAggregations,
   sentinelIsNear: () => results.value?.sentinelIsNear() ?? false,
+  showLandingResult: () => {
+    const landing = takeLandingResult();
+    return landing ? show(landing) : null;
+  },
 });
 
 const {
@@ -233,12 +218,6 @@ const {
   requireIntegrationCode: config.require_integration_code,
   savedNuggetId: config.saved_nugget_id,
 });
-
-/** Retry the catalogue after NaaS could not be reached: show the skeleton meanwhile. */
-function retryCatalogue() {
-  catalogueLoading.value = true;
-  return runCatalogueCheck();
-}
 
 const selectedPanel = ref<{ focusCard: () => void } | null>(null);
 
@@ -278,34 +257,16 @@ onBeforeUnmount(() => {
 
 onMounted(async () => {
   concealCguAgreement();
-  holdRevalidation();
   const storedId = readStoredNuggetId();
-  const catalogueCheck = runCatalogueCheck();
+  // The landing loads even under a saved Nugget, ready for Replace.
+  const catalogue = loadCatalogue();
 
   if (storedId) {
-    await restoreSavedNugget(storedId, { seedFromCache, getNuggetById });
-    await catalogueCheck;
-    return;
+    await restoreSavedNugget(storedId, { getNuggetById });
+  } else {
+    setActivityDetailsVisible(false);
   }
-
-  setActivityDetailsVisible(false);
-  // Snapshot aggregations already sit on the landing. This call only seeds
-  // the search composable, then the digest check may refresh producers.
-  if (
-    hydrateFromSnapshot(searchOptions.value) &&
-    searchResult.value?.aggregations
-  ) {
-    facetAggregations.value = searchResult.value.aggregations;
-    catalogueResultsCount.value = Number(
-      // The snapshot always carries results_count.
-      /* v8 ignore next -- @preserve */
-      searchResult.value.results_count ?? catalogueResultsCount.value
-    );
-    if (searchResult.value.aggregations.producers?.buckets?.length) {
-      catalogueLoading.value = false;
-    }
-  }
-  await catalogueCheck;
+  await catalogue;
 });
 </script>
 
