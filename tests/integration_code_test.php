@@ -47,7 +47,6 @@ final class integration_code_test extends advanced_testcase {
         set_config('naas_username', 'user', 'naas');
         set_config('naas_password', 'secret', 'naas');
         set_config('naas_structure_id', 'struct-1', 'naas');
-        nugget_cache::purge();
     }
 
     /**
@@ -115,28 +114,30 @@ final class integration_code_test extends advanced_testcase {
         $this->assertTrue(integration_code::is_valid_selection('n-1', 'n-1', ''));
     }
 
-    public function test_a_cached_nugget_needs_its_code_unless_public(): void {
+    public function test_a_nugget_needs_its_code_unless_public(): void {
         set_config('naas_require_integration_code', 1, 'naas');
-        $config = (object) get_config('naas');
-        nugget_cache::store('n-1', json_encode(['payload' => ['nugget_id' => 'n-1', 'name' => 'Hello World']]), $config);
-        $public = ['nugget_id' => 'n-2', 'name' => 'Open', 'is_public' => true];
-        nugget_cache::store('n-2', json_encode(['payload' => $public]), $config);
+        $client = new testable_naas_client((object) get_config('naas'));
+        $client->stubjson = json_encode(['payload' => ['nugget_id' => 'n-1', 'name' => 'Hello World']]);
 
-        $this->assertTrue(integration_code::is_valid_selection('', 'n-1', '786068'));
-        $this->assertTrue(integration_code::is_valid_selection('n-0', 'n-1', '786068'));
-        $this->assertFalse(integration_code::is_valid_selection('', 'n-1', '000000'));
-        $this->assertFalse(integration_code::is_valid_selection('', 'n-1', ''));
-        $this->assertTrue(integration_code::is_valid_selection('', 'n-2', ''));
+        $this->assertTrue(integration_code::is_valid_selection('', 'n-1', '786068', $client));
+        $this->assertTrue(integration_code::is_valid_selection('n-0', 'n-1', '786068', $client));
+        $this->assertFalse(integration_code::is_valid_selection('', 'n-1', '000000', $client));
+        $this->assertFalse(integration_code::is_valid_selection('', 'n-1', '', $client));
+
+        $client->stubjson = json_encode(['payload' => ['nugget_id' => 'n-2', 'name' => 'Open', 'is_public' => true]]);
+        $this->assertTrue(integration_code::is_valid_selection('', 'n-2', '', $client));
     }
 
-    public function test_an_uncached_nugget_is_asked_from_naas(): void {
+    public function test_each_check_asks_naas_for_the_nugget(): void {
         set_config('naas_require_integration_code', 1, 'naas');
         $client = new testable_naas_client((object) get_config('naas'));
         $client->stubjson = json_encode(['payload' => ['nugget_id' => 'n-3', 'name' => 'a']]);
 
         $this->assertTrue(integration_code::is_valid_selection('', 'n-3', '926610', $client));
         $this->assertSame('/nuggets/n-3/default_version', $client->captured['service']);
+        $client->captured = [];
         $this->assertFalse(integration_code::is_valid_selection('', 'n-3', '926611', $client));
+        $this->assertSame('/nuggets/n-3/default_version', $client->captured['service'], 'no copy kept between two saves');
     }
 
     public function test_a_nugget_that_cannot_be_loaded_is_refused(): void {

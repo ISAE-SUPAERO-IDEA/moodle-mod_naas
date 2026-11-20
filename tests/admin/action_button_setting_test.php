@@ -34,7 +34,7 @@ use advanced_testcase;
  */
 final class action_button_setting_test extends advanced_testcase {
     /**
-     * The two buttons of the settings page, as settings.php declares them.
+     * The button of the settings page, as settings.php declares them.
      *
      * @return array
      */
@@ -48,15 +48,6 @@ final class action_button_setting_test extends advanced_testcase {
                 'pendinglabel' => 'Testing…',
                 'successstring' => 'connection_test_success',
                 'failurestring' => 'connection_test_failed',
-            ]],
-            'refresh cache' => ['naas/refresh_cache_ui', [
-                'buttonid' => 'refreshcache',
-                'resultid' => 'cache-refresh-result',
-                'methodname' => 'mod_naas_refresh_cache',
-                'label' => 'Refresh cache',
-                'pendinglabel' => 'Refreshing…',
-                'successstring' => 'cache_refresh_success',
-                'failurestring' => 'cache_refresh_failed',
             ]],
         ];
     }
@@ -151,8 +142,9 @@ final class action_button_setting_test extends advanced_testcase {
         $this->assertContains('naasnaas_password', $keys);
         $this->assertContains('naasnaas_structure_id', $keys);
         $this->assertContains('naastest_connection_ui', $keys);
-        $this->assertContains('naasheading_cache', $keys);
-        $this->assertContains('naasrefresh_cache_ui', $keys);
+        $this->assertNotContains('naasheading_cache', $keys);
+        $this->assertNotContains('naasrefresh_cache_ui', $keys);
+        $this->assertNotContains('naasnaas_refresh_limit', $keys);
         $this->assertContains('naasheading_about', $keys);
         $this->assertContains('naasheading_connection', $keys);
         $this->assertContains('naasheading_privacy', $keys);
@@ -163,12 +155,11 @@ final class action_button_setting_test extends advanced_testcase {
 
         $endpointpos = array_search('naasnaas_endpoint', $keys, true);
         $testpos = array_search('naastest_connection_ui', $keys, true);
-        $cachepos = array_search('naasrefresh_cache_ui', $keys, true);
+        $privacypos = array_search('naasheading_privacy', $keys, true);
         $this->assertNotFalse($endpointpos);
         $this->assertNotFalse($testpos);
-        $this->assertNotFalse($cachepos);
         $this->assertGreaterThan($endpointpos, $testpos);
-        $this->assertGreaterThan($testpos, $cachepos);
+        $this->assertSame($testpos + 1, $privacypos);
 
         $this->assertSame('', $settings->settings->naasnaas_password->get_defaultsetting());
         $this->assertContains('naasnaas_feedback', $keys);

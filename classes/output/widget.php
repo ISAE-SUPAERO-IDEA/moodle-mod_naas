@@ -40,7 +40,7 @@ class widget implements renderable, templatable {
      * Version suffix of the Vue bundle shipped in assets/vue/naas_widget-<version>.js.
      * Kept in sync with BUNDLE_VERSION in vue/vite.config.ts by vue/scripts/bump-version.js.
      */
-    public const BUNDLE_VERSION = '2026111300';
+    public const BUNDLE_VERSION = '2026111900';
 
     /** @var int The nugget ID. */
     protected $nuggetid;
@@ -83,12 +83,6 @@ class widget implements renderable, templatable {
     public function export_for_template($output): stdClass {
         global $CFG;
 
-        // Only the activity form browses the catalogue. The learner view must not
-        // receive the cached catalogue (producers, author labels, card texts).
-        $snapshot = $this->component === 'NuggetSearchWidget'
-            ? \mod_naas\catalogue_export::export_for_widget()
-            : null;
-
         $widgetconfig = [
             "moodle_url" => $CFG->wwwroot,
             "mount_point" => "#naas_widget",
@@ -96,7 +90,6 @@ class widget implements renderable, templatable {
             "nugget_id" => $this->nuggetid,
             "courseId" => $this->courseid,
             "cm_id" => $this->cmid,
-            "catalogue_snapshot" => $snapshot,
             "license_filter" => \mod_naas\catalogue_filters::widget_license_config(),
             // The About sheet shows this institute's licence. Not secret: the LTI launch sends it too.
             "structure_id" => (string) get_config('naas', 'naas_structure_id'),
@@ -148,7 +141,6 @@ class widget implements renderable, templatable {
                 "view_as_list" => get_string('view_as_list', 'naas'),
                 "browse_help" => get_string('browse_help', 'naas'),
                 "back_to_catalogue" => get_string('back_to_catalogue', 'naas'),
-                "checking_updates" => get_string('checking_updates', 'naas'),
                 "browse_nugget_count" => get_string('browse_nugget_count', 'naas'),
                 "browse_no_producers" => get_string('browse_no_producers', 'naas'),
                 "retry" => get_string('retry', 'naas'),

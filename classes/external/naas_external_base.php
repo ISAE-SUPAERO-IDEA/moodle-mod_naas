@@ -88,13 +88,21 @@ abstract class naas_external_base extends \core_external\external_api {
     }
 
     /**
-     * Build the NaaS search URL, flattening PHP's indexed array syntax.
-     * @param array $searchoptions
-     * @return string
+     * Turn a GET /catalogue/nuggets/{id} body into the widget's Nugget: the
+     * default version with the `labels` of its producers, authors and domains.
+     *
+     * @param string $json
+     * @return string JSON object, or the sanitised body when it has no Nugget
      */
-    public static function search_url(array $searchoptions): string {
-        $url = '/nuggets/search?' . http_build_query($searchoptions, '', '&');
-        return preg_replace('/\%5B\d+\%5D/', '', $url);
+    public static function nugget_with_labels(string $json): string {
+        $decoded = json_decode($json, true);
+        $payload = is_array($decoded) ? ($decoded['payload'] ?? $decoded) : null;
+        if (!is_array($payload) || !is_array($payload['nugget'] ?? null)) {
+            return self::sanitise_json_response($json);
+        }
+        $nugget = $payload['nugget'];
+        $nugget['labels'] = is_array($payload['labels'] ?? null) ? $payload['labels'] : [];
+        return json_encode($nugget, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**

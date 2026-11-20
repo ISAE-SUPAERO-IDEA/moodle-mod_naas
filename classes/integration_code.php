@@ -86,7 +86,7 @@ class integration_code {
      * @param string $previousnuggetid Nugget saved before this save ("" for a new activity)
      * @param string $nuggetid Posted Nugget
      * @param string $code Posted code
-     * @param naas_client|null $client NaaS client used when the Nugget is not cached (tests)
+     * @param naas_client|null $client NaaS client (tests)
      * @return bool
      */
     public static function is_valid_selection(
@@ -109,7 +109,7 @@ class integration_code {
     }
 
     /**
-     * Default version of a Nugget: from the plugin cache, else from NaaS.
+     * Default version of a Nugget, from NaaS.
      *
      * @param string $nuggetid
      * @param naas_client|null $client
@@ -118,10 +118,6 @@ class integration_code {
     private static function load_nugget(string $nuggetid, ?naas_client $client): ?array {
         global $CFG;
         $config = (object) array_merge((array) get_config('naas'), (array) $CFG);
-        $cached = nugget_cache::get($nuggetid, $config);
-        if ($cached !== null) {
-            return $cached['document'];
-        }
         try {
             $payload = ($client ?? naas_client::create($config))->get_nugget_data($nuggetid);
         } catch (\moodle_exception $e) {

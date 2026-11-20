@@ -479,6 +479,95 @@ final class naas_client_test extends advanced_testcase {
         $client->request_raw('GET', '/test');
     }
 
+    // Live catalogue routes.
+
+    /**
+     * catalogue_search() sends GET /catalogue/search with list options as repeated parameters.
+     */
+    public function test_catalogue_search_sends_repeated_parameters(): void {
+        $url = $this->url_requested_by(function (naas_client $client) {
+            return $client->catalogue_search([
+                'fulltext' => 'flight mechanics',
+                'is_default_version' => 'true',
+                'page_size' => 6,
+                'producers' => ['isae', 'onera'],
+                'aggregation' => ['producers', 'authors'],
+            ]);
+        }, '{"payload":{"items":[]}}');
+
+        $this->assertSame(
+            'https://Naas.example.com/api/catalogue/search?fulltext=flight+mechanics&is_default_version=true&page_size=6'
+                . '&producers=isae&producers=onera&aggregation=producers&aggregation=authors',
+            $url
+        );
+    }
+
+    /**
+     * The site NQL filter and the licence rights reach NaaS encoded once, and the widget licence option does not.
+     */
+    public function test_catalogue_search_sends_the_site_filters(): void {
+        $options = catalogue_filters::apply(
+            ['page_size' => 6, 'license' => ['cc-by']],
+            (object) [
+                'naas_filter' => 'type:video',
+                'naas_license_filter' => catalogue_filters::LICENSE_COMMERCIAL,
+            ]
+        );
+        $url = $this->url_requested_by(function (naas_client $client) use ($options) {
+            return $client->catalogue_search($options);
+        }, '{}');
+
+        $this->assertStringContainsString('nql=%28type%3Avideo%29+AND+%28nugget%3Aaccess_licences', $url);
+        $this->assertStringNotContainsString('license=', $url);
+        $this->assertStringNotContainsString('%2528', $url);
+    }
+
+    /**
+     * catalogue_search() returns the raw body: the web service compacts and filters it.
+     */
+    public function test_catalogue_search_returns_the_raw_body(): void {
+        $client = $this->make_client();
+        $client->stubjson = '{ "payload" : {"items": []} }';
+
+        $this->assertSame('{ "payload" : {"items": []} }', $client->catalogue_search(['page' => 0]));
+        $this->assertSame(
+            ['protocol' => 'GET', 'service' => '/catalogue/search', 'data' => null, 'params' => ['page' => 0]],
+            $client->captured
+        );
+    }
+
+    /**
+     * catalogue_nugget() sends GET /catalogue/nuggets/{id}, with no query string, and returns the raw body.
+     */
+    public function test_catalogue_nugget_sends_the_nugget_id_in_the_path(): void {
+        $body = '{"payload":{"nugget":{"nugget_id":"n-1"},"labels":{}}}';
+        $url = $this->url_requested_by(function (naas_client $client) use ($body) {
+            $this->assertSame($body, $client->catalogue_nugget('n-1'));
+        }, $body);
+
+        $this->assertSame('https://Naas.example.com/api/catalogue/nuggets/n-1', $url);
+    }
+
+    /**
+     * An id with URL characters stays inside its path segment.
+     */
+    public function test_catalogue_nugget_encodes_the_id(): void {
+        $client = $this->make_client();
+        $client->catalogue_nugget('a b/c?d');
+        $this->assertSame('/catalogue/nuggets/a%20b%2Fc%3Fd', $client->captured['service']);
+        $this->assertNull($client->captured['params']);
+    }
+
+    /**
+     * A NaaS failure on the Nugget route reaches the caller.
+     */
+    public function test_catalogue_nugget_propagates_exception(): void {
+        $client = $this->make_client();
+        $client->stuberror = true;
+        $this->expectException(\moodle_exception::class);
+        $client->catalogue_nugget('n-1');
+    }
+
     /**
      * Test query parameter sanitization (stripping array indices).
      */
@@ -773,6 +862,28 @@ final class naas_client_test extends advanced_testcase {
      */
     private function make_client(): testable_naas_client {
         return new testable_naas_client($this->base_config());
+    }
+
+    /**
+     * Run $call on a client whose curl answers $body, and return the URL requested.
+     *
+     * @param callable $call fn(naas_client $client)
+     * @param string $body
+     * @return string
+     */
+    private function url_requested_by(callable $call, string $body): string {
+        $requested = [];
+        $mockcurl = $this->createMock(\curl::class);
+        $mockcurl->expects($this->once())->method('get')->willReturnCallback(function ($url) use (&$requested, $body) {
+            $requested[] = $url;
+            return $body;
+        });
+        $mockcurl->method('get_info')->willReturn(['http_code' => 200]);
+        $mockcurl->method('get_errno')->willReturn(0);
+        $call(new naas_client($this->base_config(), function () use ($mockcurl) {
+            return $mockcurl;
+        }));
+        return $requested[0];
     }
 
     /**

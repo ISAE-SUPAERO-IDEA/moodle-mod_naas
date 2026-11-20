@@ -25,8 +25,6 @@
 namespace mod_naas\output;
 
 use advanced_testcase;
-use mod_naas\catalogue_cache;
-use mod_naas\catalogue_export;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\output\widget::class)]
 /**
@@ -38,17 +36,6 @@ use mod_naas\catalogue_export;
  * @covers \mod_naas\output\widget
  */
 final class widget_test extends advanced_testcase {
-    /**
-     * Store a catalogue snapshot that export_for_widget() accepts.
-     */
-    private function seed_snapshot(): void {
-        catalogue_cache::store([
-            'fingerprint' => catalogue_cache::fingerprint((object) get_config('naas')),
-            'producers' => [['structure_id' => 'isae', 'acronym' => 'ISAE', 'name' => 'ISAE']],
-        ]);
-        $this->assertNotNull(catalogue_export::export_for_widget());
-    }
-
     /**
      * Decoded window.NAAS configuration for a component.
      *
@@ -65,28 +52,14 @@ final class widget_test extends advanced_testcase {
     }
 
     /**
-     * The activity form gets the cached catalogue for its landing page.
+     * The catalogue is searched live: no form or learner page carries a copy of it.
      */
-    public function test_search_widget_exports_the_catalogue_snapshot(): void {
+    public function test_no_catalogue_snapshot_is_exported(): void {
         $this->resetAfterTest(true);
-        $this->seed_snapshot();
 
-        $config = $this->exported_config('NuggetSearchWidget');
-
-        $this->assertIsArray($config['catalogue_snapshot']);
-        $this->assertSame('ISAE', $config['catalogue_snapshot']['producers'][0]['acronym']);
-    }
-
-    /**
-     * The learner view never receives the catalogue snapshot.
-     */
-    public function test_nugget_view_does_not_export_the_catalogue_snapshot(): void {
-        $this->resetAfterTest(true);
-        $this->seed_snapshot();
-
-        $config = $this->exported_config('NuggetView');
-
-        $this->assertNull($config['catalogue_snapshot']);
+        foreach (['NuggetSearchWidget', 'NuggetView'] as $component) {
+            $this->assertArrayNotHasKey('catalogue_snapshot', $this->exported_config($component));
+        }
     }
 
     /**

@@ -71,35 +71,32 @@ final class test_config_test extends \advanced_testcase {
     }
 
     /**
-     * Test connection returns the compacted NaaS answer and warms the catalogue snapshot.
+     * Test connection returns the compacted NaaS answer and sends no other request.
      */
-    public function test_test_config_returns_the_answer_and_warms_the_catalogue(): void {
+    public function test_test_config_returns_the_answer_and_nothing_else(): void {
         $this->resetAfterTest(true);
         set_config('naas_endpoint', 'https://api.naas.example/api', 'naas');
-        \mod_naas\catalogue_cache::purge();
         $this->setAdminUser();
-        $naas = $this->routing_client(function (string $service): string {
-            if (strpos($service, '/nuggets/search') === 0) {
-                return str_replace('{"items"', '{ "items"', self::SEARCH);
-            }
-            return '{"payload":{"items":[{"structure_id":"isae","acronym":"ISAE"}]}}';
+        $naas = $this->routing_client(function (): string {
+            return str_replace('{"items"', '{ "items"', self::SEARCH);
         });
 
         $result = $this->proxy_using($naas)::execute();
 
         $this->assertSame(self::SEARCH, $result);
-        $this->assertSame('/nuggets/search?is_default_version=1&page_size=2', $naas->calls[0]['service']);
-        $snapshot = \mod_naas\catalogue_cache::get();
-        $this->assertSame('ISAE', $snapshot['producers'][0]['acronym']);
-        $this->assertSame(1, $snapshot['search']['results_count']);
+        $this->assertSame(['/nuggets/search?is_default_version=1&page_size=2'], $naas->services());
     }
 
     /**
-     * Name of a test_config subclass whose NaaS client is $client.
-     *
-     * @param \mod_naas\naas_client $client
-     * @return string
+     * Test connection only reads: it no longer fills any cache.
      */
+    public function test_test_config_is_a_read_service(): void {
+        global $CFG;
+        $functions = [];
+        require($CFG->dirroot . '/mod/naas/db/services.php');
+        $this->assertSame('read', $functions['mod_naas_test_config']['type']);
+    }
+
     /**
      * A 200 answer that is not a Nugget list (wrong URL behind a proxy, HTML page, other JSON) fails the test.
      */

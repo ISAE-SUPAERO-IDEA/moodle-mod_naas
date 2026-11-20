@@ -40,22 +40,45 @@ require_once(__DIR__ . '/../fixtures/naas_external_base_test_proxy.php');
  * @covers \mod_naas\external\naas_external_base
  */
 final class naas_external_base_test extends \advanced_testcase {
+    // Nugget with its names (GET /catalogue/nuggets/{id}).
+
     /**
-     * Combined site filters must appear on the NaaS search URL.
+     * The Nugget comes out of the payload wrapper with the labels added to it.
      */
-    public function test_search_url_includes_licence_and_nql_filters(): void {
-        $options = \mod_naas\catalogue_filters::apply(
-            ['page_size' => 6, 'is_default_version' => true],
-            (object) [
-                'naas_filter' => 'type:video',
-                'naas_license_filter' => \mod_naas\catalogue_filters::LICENSE_COMMERCIAL,
-            ]
-        );
-        $url = naas_external_base::search_url($options);
-        $this->assertStringContainsString('nql=', $url);
-        $this->assertStringContainsString('access_licences', $url);
-        $this->assertStringNotContainsString('license=1', $url);
-        $this->assertStringNotContainsString('%2528', $url);
+    public function test_nugget_with_labels_unwraps_the_payload(): void {
+        $labels = [
+            'structures' => ['isae' => ['name' => 'ISAE-SUPAERO', 'acronym' => 'ISAE']],
+            'persons' => ['enc-1' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']],
+            'domains' => ['aero' => 'Aéronautique'],
+        ];
+        $json = json_encode(['payload' => ['nugget' => ['nugget_id' => 'n-1', 'url' => 'https://x/y'], 'labels' => $labels]]);
+
+        $out = naas_external_base::nugget_with_labels($json);
+
+        $this->assertSame(['nugget_id' => 'n-1', 'url' => 'https://x/y', 'labels' => $labels], json_decode($out, true));
+        $this->assertStringContainsString('"https://x/y"', $out);
+        $this->assertStringContainsString('Aéronautique', $out);
+    }
+
+    /**
+     * A body without the payload wrapper is read the same way; missing labels become an empty list.
+     */
+    public function test_nugget_with_labels_reads_an_unwrapped_body(): void {
+        $out = naas_external_base::nugget_with_labels('{"nugget":{"nugget_id":"n-2"},"labels":"none"}');
+        $this->assertSame(['nugget_id' => 'n-2', 'labels' => []], json_decode($out, true));
+
+        $out = naas_external_base::nugget_with_labels('{"payload":{"nugget":{"nugget_id":"n-3"}}}');
+        $this->assertSame(['nugget_id' => 'n-3', 'labels' => []], json_decode($out, true));
+    }
+
+    /**
+     * Without a Nugget the body is only sanitised, so the caller sees NaaS's own answer.
+     */
+    public function test_nugget_with_labels_passes_a_body_without_nugget_through(): void {
+        $this->assertSame('{"error":"gone"}', naas_external_base::nugget_with_labels(' {"error" : "gone"} '));
+        $this->assertSame('{"payload":{"nugget":null}}', naas_external_base::nugget_with_labels('{"payload":{"nugget":null}}'));
+        $this->assertSame('not-json', naas_external_base::nugget_with_labels('not-json'));
+        $this->assertSame('"text"', naas_external_base::nugget_with_labels('"text"'));
     }
 
     // Active enrolment gate (used by view_nugget).

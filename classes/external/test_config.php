@@ -78,8 +78,6 @@ class test_config extends naas_external_base {
             throw new \moodle_exception('error:naas_api:not_a_nugget_list', 'naas');
         }
 
-        $result = self::sanitise_json_response($raw);
-        \mod_naas\catalogue_warmer::warm($naas, $config);
-        return $result;
+        return self::sanitise_json_response($raw);
     }
 }

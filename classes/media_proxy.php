@@ -25,7 +25,8 @@
 namespace mod_naas;
 
 /**
- * Validates, fetches and caches NaaS images for media.php.
+ * Validates and fetches NaaS images for media.php. Browsers keep them a day
+ * (BROWSER_TTL), as NaaS's own Cache-Control says; Moodle stores no copy.
  *
  * The browser never talks to NaaS: it asks media.php, which only fetches URLs
  * on the configured NaaS host and only returns images.
@@ -35,15 +36,13 @@ namespace mod_naas;
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class media_proxy {
-    /** MUC area name from db/caches.php. */
-    public const CACHE_AREA = 'media';
     /** Structure image variants NaaS serves under /thumbnails/structure/{id}/. */
     public const VARIANTS = ['thumbnail', 'banner'];
     /** Largest image accepted from NaaS, in bytes. */
     public const MAX_BYTES = 5 * 1024 * 1024;
     /** Largest width or height a caller may ask NaaS to resize to. */
     public const MAX_DIMENSION = 2000;
-    /** Seconds browsers may keep an image. */
+    /** Seconds browsers may keep an image: NaaS serves its images with the same max-age. */
     public const BROWSER_TTL = 86400;
     /** Accepted image types and the file extension sent to the browser. */
     public const MIME_TYPES = [
@@ -203,20 +202,13 @@ class media_proxy {
     }
 
     /**
-     * Fetch an image from NaaS, or from the cache.
+     * Fetch an image from NaaS.
      *
      * @param string $url Absolute URL already checked by structure_source() or check_source().
      * @return array ['bytes' => string, 'mime' => string, 'extension' => string]
      * @throws \moodle_exception When NaaS does not answer with an accepted image.
      */
     public static function fetch(string $url): array {
-        $cache = \cache::make('mod_naas', self::CACHE_AREA);
-        $key = sha1($url);
-        $cached = $cache->get($key);
-        if (is_array($cached) && isset($cached['bytes'], $cached['mime'])) {
-            return $cached;
-        }
-
         $curl = static::make_curl();
         $curl->setopt([
             'CURLOPT_CONNECTTIMEOUT' => 10,
@@ -236,9 +228,7 @@ class media_proxy {
         if (!isset(self::MIME_TYPES[$mime])) {
             throw new \moodle_exception('error:naas_media_unavailable', 'naas');
         }
-        $image = ['bytes' => $bytes, 'mime' => $mime, 'extension' => self::MIME_TYPES[$mime]];
-        $cache->set($key, $image);
-        return $image;
+        return ['bytes' => $bytes, 'mime' => $mime, 'extension' => self::MIME_TYPES[$mime]];
     }
 
     /**

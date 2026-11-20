@@ -17,17 +17,11 @@
 /**
  * MUC cache definitions for the NaaS plugin.
  *
- * vocabulary_entries caches responses for get_domain, get_structure, and get_person.
- * These are stable vocabulary lookups that change rarely; a 24-hour TTL avoids
- * repeated round-trips to the NaaS API on every page load.
+ * The catalogue is not cached: NaaS answers each screen live, in one call.
  *
- * catalogue_snapshot is the unfiltered search + producer list warmed when
- * Test connection succeeds. The search widget paints from it immediately.
- *
- * search_results caches one entry per canonical search query so a producer
- * section or a filtered list paints without a NaaS round-trip. Entries are
- * revalidated by the widget rather than expired by the clock, so the TTL is
- * only a backstop; \mod_naas\search_cache bounds the keyspace itself.
+ * nugget_open keeps for one minute what NaaS returns when an activity opens
+ * (the Nugget with its names, and its LTI configuration), so a class opening
+ * the same Nugget together costs NaaS one call instead of one per learner.
  *
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
@@ -37,36 +31,11 @@
 defined('MOODLE_INTERNAL') || die();
 
 $definitions = [
-    'vocabulary_entries' => [
+    'nugget_open' => [
         'mode'       => cache_store::MODE_APPLICATION,
-        'ttl'        => 86400, // 24 hours.
+        'ttl'        => 60,
         'simplekeys' => true,
         'simpledata' => true,
-    ],
-    'catalogue_snapshot' => [
-        'mode'       => cache_store::MODE_APPLICATION,
-        'ttl'        => 2592000, // 30 days; replaced on warm / landing search.
-        'simplekeys' => true,
-        'simpledata' => true,
-    ],
-    'search_results' => [
-        'mode'       => cache_store::MODE_APPLICATION,
-        'ttl'        => 604800, // 7 days; freshness comes from revalidation, not the clock.
-        'simplekeys' => true,
-        'simpledata' => true,
-    ],
-    'nugget_documents' => [
-        'mode'       => cache_store::MODE_APPLICATION,
-        'ttl'        => 604800, // 7 days; revalidated nightly (nugget_revalidator) and by stale forms.
-        'simplekeys' => true,
-        'simpledata' => true,
-    ],
-    // NaaS images served by media.php (thumbnails, logos, banners).
-    'media' => [
-        'mode'       => cache_store::MODE_APPLICATION,
-        'ttl'        => 86400, // 24 hours, like the browser cache.
-        'simplekeys' => true,
-        'simpledata' => false,
     ],
     // OAuth nonces seen on Basic Outcomes posts; TTL covers the 5-minute timestamp window.
     'oauth_nonces' => [

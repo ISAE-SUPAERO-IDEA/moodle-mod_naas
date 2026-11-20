@@ -66,8 +66,9 @@ class naas_lti {
         // rendered as a clean inline message in place of the nugget, not bubble up as
         // Moodle's raw exception page.
         try {
-            $nuggetdata = $client->get_nugget_data($naasinstance->nugget_id);
-            $nuggetconfig = $client->get_nugget_lti_config($naasinstance->nugget_id);
+            // Shared for a minute with every learner opening this Nugget (and with the learner page).
+            $nuggetdata = nugget_open::nugget((string) $naasinstance->nugget_id, $config, $client);
+            $nuggetconfig = nugget_open::lti((string) $naasinstance->nugget_id, $config, $client);
             if (
                 $language != ""
                 && isset($nuggetdata)
@@ -82,7 +83,7 @@ class naas_lti {
                     }
                 }
                 if ($matchingnugget != null && isset($matchingnugget->nugget_id)) {
-                    $nuggetconfig = $client->get_nugget_lti_config($matchingnugget->nugget_id);
+                    $nuggetconfig = nugget_open::lti((string) $matchingnugget->nugget_id, $config, $client);
                 }
             }
         } catch (\moodle_exception $e) {
@@ -91,7 +92,8 @@ class naas_lti {
             return self::render_launch_error($e->getMessage());
         }
 
-        if ($nuggetconfig == null || isset($nuggetconfig->error)) {
+        // No Nugget in the NaaS answer: nothing to launch (and no version to sign).
+        if ($nuggetdata === null || $nuggetconfig == null || isset($nuggetconfig->error)) {
             $errormessage = get_string("cannot_get_nugget", "naas");
             return $OUTPUT->notification($errormessage, \core\output\notification::NOTIFY_ERROR);
         }

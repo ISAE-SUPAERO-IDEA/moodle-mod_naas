@@ -124,7 +124,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'http://Example.com/lti',
             'key' => 'k',
@@ -151,7 +151,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'http://Example.com/lti',
             'key' => 'k',
@@ -178,7 +178,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'http://Example.com/lti',
             'key' => 'k',
@@ -203,7 +203,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'http://Example.com/lti',
             'key' => 'k',
@@ -240,7 +240,7 @@ final class naas_lti_test extends advanced_testcase {
                 (object)['language' => 'fr', 'nugget_id' => 'nugget-fr'],
             ],
         ];
-        $client->method('get_nugget_data')->willReturn($nuggetdata);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body($nuggetdata));
 
         // It should call get_nugget_lti_config with 'nugget-fr' because we pass 'fr'.
         $client->expects($this->atLeastOnce())
@@ -265,7 +265,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'http://Example.com/lti',
             'key' => 'k',
@@ -319,8 +319,30 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn(null);
+
+        $output = naas_lti::lti_launch($naas->cmid, '', $client);
+
+        $this->assertStringContainsString(get_string('cannot_get_nugget', 'naas'), $output);
+    }
+
+    /**
+     * An answer without a Nugget must display a notification, not read a missing version.
+     */
+    public function test_lti_launch_handles_an_answer_without_nugget(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+
+        $client = $this->createMock(\mod_naas\naas_client::class);
+        $client->method('catalogue_nugget')->willReturn(json_encode(['payload' => ['labels' => []]]));
+        $client->method('get_nugget_lti_config')->willReturn((object) [
+            'url' => 'https://naas.test/lti', 'key' => 'k', 'secret' => 's',
+        ]);
 
         $output = naas_lti::lti_launch($naas->cmid, '', $client);
 
@@ -341,7 +363,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willThrowException(
+        $client->method('catalogue_nugget')->willThrowException(
             new \moodle_exception('error:naas_api:invalid_credentials', 'naas')
         );
 
@@ -366,7 +388,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object)['url' => '   ', 'key' => 'k', 'secret' => 's']);
 
         $output = naas_lti::lti_launch($naas->cmid, '', $client);
@@ -393,7 +415,7 @@ final class naas_lti_test extends advanced_testcase {
         $gen->create_completed_attempt($user->id, $naas->cmid, 0.3);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->expects($this->never())->method('get_nugget_data');
+        $client->expects($this->never())->method('catalogue_nugget');
         $client->expects($this->never())->method('get_nugget_lti_config');
 
         $output = naas_lti::lti_launch($naas->cmid, '', $client);
@@ -501,13 +523,114 @@ final class naas_lti_test extends advanced_testcase {
     }
 
     /**
+     * Learners opening the same Nugget within a minute share one NaaS read of the Nugget and of its LTI.
+     */
+    public function test_lti_launch_reads_naas_once_per_minute(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+
+        $client = $this->createMock(\mod_naas\naas_client::class);
+        $client->expects($this->once())->method('catalogue_nugget')
+            ->with((string) $naas->nugget_id)
+            ->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
+        $client->expects($this->once())->method('get_nugget_lti_config')
+            ->with((string) $naas->nugget_id)
+            ->willReturn((object) ['url' => 'http://Example.com/lti', 'key' => 'k', 'secret' => 's']);
+        $client->expects($this->never())->method('get_nugget_data');
+
+        foreach (['alice', 'bob'] as $name) {
+            $user = $this->getDataGenerator()->create_user(['username' => $name]);
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+            $this->setUser($user);
+            $this->assertStringContainsString('name="oauth_signature"', naas_lti::lti_launch($naas->cmid, '', $client));
+        }
+    }
+
+    /**
+     * A language variant still launches the LTI of the matching Nugget id, through the shared cache.
+     */
+    public function test_lti_launch_language_variant_asks_the_lti_of_the_matching_nugget(): void {
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+
+        $client = $this->createMock(\mod_naas\naas_client::class);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) [
+            'version_id' => 'v1',
+            'multilanguages' => [
+                (object) ['language' => 'en', 'nugget_id' => 'nugget-en'],
+                (object) ['language' => 'fr', 'nugget_id' => 'nugget-fr'],
+            ],
+        ]));
+        $asked = [];
+        $client->method('get_nugget_lti_config')->willReturnCallback(function ($id) use (&$asked) {
+            $asked[] = $id;
+            return (object) ['url' => "http://Example.com/lti/{$id}", 'key' => 'k', 'secret' => 's'];
+        });
+
+        $output = naas_lti::lti_launch($naas->cmid, 'fr', $client);
+        $this->assertStringContainsString('http://Example.com/lti/nugget-fr', $output);
+        $this->assertSame([(string) $naas->nugget_id, 'nugget-fr'], $asked);
+
+        // Second learner, same language: both LTI answers come from the cache.
+        $this->assertStringContainsString('lti/nugget-fr', naas_lti::lti_launch($naas->cmid, 'fr', $client));
+        $this->assertSame([(string) $naas->nugget_id, 'nugget-fr'], $asked);
+
+        // A language without a variant keeps the activity's own Nugget.
+        $output = naas_lti::lti_launch($naas->cmid, 'de', $client);
+        $this->assertStringContainsString('lti/' . $naas->nugget_id, $output);
+        $this->assertStringNotContainsString('lti/nugget-fr', $output);
+    }
+
+    /**
+     * An LTI answer NaaS could not give is asked again at the next opening.
+     */
+    public function test_lti_launch_retries_an_lti_error(): void {
+        global $PAGE;
+        $this->resetAfterTest();
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+        // Two launches in one PHP request: the error notification sets up the theme, so set the course first.
+        $PAGE->set_course($course);
+
+        $client = $this->createMock(\mod_naas\naas_client::class);
+        $client->expects($this->once())->method('catalogue_nugget')
+            ->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
+        $client->expects($this->exactly(2))->method('get_nugget_lti_config')->willReturnOnConsecutiveCalls(
+            (object) ['error' => 'structure_not_licensed'],
+            (object) ['url' => 'http://Example.com/lti', 'key' => 'k', 'secret' => 's']
+        );
+
+        $this->assertStringContainsString(get_string('cannot_get_nugget', 'naas'), naas_lti::lti_launch($naas->cmid, '', $client));
+        $this->assertStringContainsString('name="oauth_signature"', naas_lti::lti_launch($naas->cmid, '', $client));
+    }
+
+    /**
+     * Body of GET /catalogue/nuggets/{id} for a Nugget.
+     *
+     * @param object $nugget Default version
+     * @return string
+     */
+    private static function catalogue_body(object $nugget): string {
+        $labels = ['structures' => [], 'persons' => [], 'domains' => []];
+        return json_encode(['payload' => ['nugget' => $nugget, 'labels' => $labels]]);
+    }
+
+    /**
      * Client double returning a valid LTI config so lti_launch() stays offline.
      *
      * @return \mod_naas\naas_client
      */
     private function launch_client(): \mod_naas\naas_client {
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('get_nugget_data')->willReturn((object)['version_id' => 'v1']);
+        $client->method('catalogue_nugget')->willReturn(self::catalogue_body((object) ['version_id' => 'v1']));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'http://Example.com/lti',
             'key' => 'k',

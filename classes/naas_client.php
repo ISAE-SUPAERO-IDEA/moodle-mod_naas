@@ -348,6 +348,26 @@ class naas_client {
     }
 
     /**
+     * Search the catalogue: cards, facets and the names they show, in one NaaS call.
+     *
+     * @param array $params Search options; list values are sent as repeated parameters
+     * @return string JSON body of GET /catalogue/search
+     */
+    public function catalogue_search(array $params): string {
+        return $this->request_raw('GET', '/catalogue/search', null, $params);
+    }
+
+    /**
+     * Default version of a Nugget and the names it shows, in one NaaS call.
+     *
+     * @param string $nuggetid
+     * @return string JSON body of GET /catalogue/nuggets/{id}: payload {nugget, labels}
+     */
+    public function catalogue_nugget(string $nuggetid): string {
+        return $this->request_raw('GET', '/catalogue/nuggets/' . rawurlencode($nuggetid));
+    }
+
+    /**
      * Authenticate
      * @return array|mixed
      */

@@ -80,11 +80,13 @@ class view_nugget extends naas_external_base {
         // The stored id comes from the activity form (PARAM_TEXT), so check it before it reaches the URL path.
         self::validate_id_param((string) $naasinstance->nugget_id, 'nugget_id');
 
-        $naas = static::make_naas_client(self::naas_config());
-
-        $url = "/nuggets/{$naasinstance->nugget_id}/default_version";
+        $config = self::naas_config();
+        $naas = static::make_naas_client($config);
         try {
-            return self::sanitise_json_response($naas->request_raw('GET', $url));
+            // Shared for a minute: a class opening the activity together costs one NaaS call.
+            return self::nugget_with_labels(
+                \mod_naas\nugget_open::catalogue_json((string) $naasinstance->nugget_id, $config, $naas)
+            );
         } catch (\moodle_exception $e) {
             // NaaS answers 404 (empty body) when the Nugget was unpublished or deleted:
             // tell the learner that, not a generic "resource not found".

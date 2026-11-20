@@ -33,6 +33,9 @@ namespace mod_naas\external;
  * @author Bruno Ilponse
  */
 class search_nuggets extends naas_external_base {
+    /** Facets the search widget shows; NaaS drops the others from the answer. */
+    public const AGGREGATIONS = ['related_domains', 'level', 'language', 'producers', 'authors', 'type'];
+
     /**
      * Search nuggets parameters description.
      * @return \core_external\external_function_parameters
@@ -92,12 +95,6 @@ class search_nuggets extends naas_external_base {
                     VALUE_DEFAULT,
                     []
                 ),
-                'mode' => new \core_external\external_value(
-                    PARAM_ALPHAEXT,
-                    'cache_first to serve a cached page when one exists, revalidate to force a live call',
-                    VALUE_DEFAULT,
-                    'cache_first'
-                ),
             ]
         );
     }
@@ -113,74 +110,36 @@ class search_nuggets extends naas_external_base {
     /**
      * Search nuggets method.
      *
-     * In cache_first mode a stored page is returned without touching NaaS, and
-     * the response is flagged `_cache.hit`. The widget paints that immediately
-     * and then calls again in revalidate mode; it only repaints when the
-     * freshness digest moved. A cold key falls through to a live call, reports
-     * `hit: false`, and the widget skips the revalidation as redundant.
+     * One NaaS call returns the page of cards, the facets and the names of the
+     * producers, authors and domains they show (GET /catalogue/search).
      *
      * @param int $courseid
      * @param array $searchoptions
-     * @param string $mode
      * @return string the JSON encoded response.
      */
-    public static function execute(int $courseid, array $searchoptions, string $mode = 'cache_first') {
+    public static function execute(int $courseid, array $searchoptions) {
         $params = self::validate_parameters(
             self::execute_parameters(),
-            ['courseId' => $courseid, 'searchOptions' => $searchoptions, 'mode' => $mode]
+            ['courseId' => $courseid, 'searchOptions' => $searchoptions]
         );
 
         $context = \context_course::instance($params['courseId']);
         self::validate_context($context);
         require_capability('mod/naas:addinstance', $context);
-        // A catalogue probe may already be calling NaaS. Release the session
-        // so this read can return the saved page without waiting for it.
-        \core\session\manager::write_close();
 
         $config = self::naas_config();
-
-        $searchoptionsarray = $params['searchOptions'];
-
-        // Set default search options.
-        $searchoptionsarray['is_default_version'] = true;
-        if (!isset($searchoptionsarray['page_size'])) {
-            $searchoptionsarray['page_size'] = 6;
+        $options = $params['searchOptions'];
+        $options['is_default_version'] = 'true';
+        if (!isset($options['page_size'])) {
+            $options['page_size'] = 6;
         }
-
-        $searchoptionsarray = \mod_naas\catalogue_filters::apply($searchoptionsarray, $config);
-
-        $cachekey = \mod_naas\search_cache::canonical_key($searchoptionsarray, $config);
-        if ($params['mode'] !== 'revalidate') {
-            $cached = \mod_naas\search_cache::get($cachekey, $config);
-            if ($cached === null) {
-                foreach (\mod_naas\catalogue_producers::producer_search_aliases($searchoptionsarray) as $alias) {
-                    $aliaskey = \mod_naas\search_cache::canonical_key($alias, $config);
-                    $cached = \mod_naas\search_cache::get($aliaskey, $config);
-                    if ($cached !== null) {
-                        $cachekey = $aliaskey;
-                        break;
-                    }
-                }
-            }
-            if ($cached !== null) {
-                \mod_naas\search_cache::touch($cachekey);
-                return \mod_naas\search_cache::response($cached, true);
-            }
-        }
+        $options = \mod_naas\catalogue_filters::apply($options, $config);
+        $options['aggregation'] = self::AGGREGATIONS;
 
         $naas = static::make_naas_client($config);
-        $result = \mod_naas\catalogue_filters::constrain_search_json(
-            self::sanitise_json_response($naas->request_raw('GET', self::search_url($searchoptionsarray))),
+        return \mod_naas\catalogue_filters::constrain_search_json(
+            self::sanitise_json_response($naas->catalogue_search($options)),
             $config
         );
-
-        if (\mod_naas\catalogue_cache::is_landing_search($searchoptionsarray)) {
-            \mod_naas\catalogue_cache::remember_search($result, $config);
-        }
-        $entry = \mod_naas\search_cache::store($cachekey, $searchoptionsarray, $result, $config);
-        if ($entry === null) {
-            return $result;
-        }
-        return \mod_naas\search_cache::response($entry, false);
     }
 }

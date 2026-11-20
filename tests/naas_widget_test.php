@@ -179,7 +179,7 @@ final class naas_widget_test extends advanced_testcase {
         $this->assertSame($nuggetid, $config['nugget_id']);
         $this->assertSame($course->id, $config['courseId']);
         $this->assertSame($naas->cmid, $config['cm_id']);
-        $this->assertArrayHasKey('catalogue_snapshot', $config);
+        $this->assertArrayNotHasKey('catalogue_snapshot', $config);
         $this->assertArrayHasKey('license_filter', $config);
         $this->assertSame('all', $config['license_filter']['commercial']);
         $this->assertSame('all', $config['license_filter']['access']);

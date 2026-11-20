@@ -93,27 +93,6 @@ if ($hassiteconfig) {
         ]
     ));
 
-    // Cache.
-    $settings->add(new admin_setting_heading(
-        'naas/heading_cache',
-        get_string('naas_settings_cache', 'naas'),
-        get_string('naas_settings_cache_information', 'naas')
-    ));
-    $settings->add(new \mod_naas\admin\action_button_setting(
-        'naas/refresh_cache_ui',
-        get_string('cache_refresh', 'naas'),
-        get_string('cache_refresh_information', 'naas'),
-        [
-            'buttonid' => 'refreshcache',
-            'resultid' => 'cache-refresh-result',
-            'methodname' => 'mod_naas_refresh_cache',
-            'label' => get_string('cache_refresh', 'naas'),
-            'pendinglabel' => get_string('cache_refresh_testing', 'naas'),
-            'successstring' => 'cache_refresh_success',
-            'failurestring' => 'cache_refresh_failed',
-        ]
-    ));
-
     // Privacy.
     $settings->add(new admin_setting_heading(
         'naas/heading_privacy',
@@ -267,13 +246,5 @@ if ($hassiteconfig) {
         get_string('naas_settings_require_outcome_oauth', 'naas'),
         get_string('naas_settings_require_outcome_oauth_help', 'naas'),
         '0'
-    ));
-
-    $settings->add(new admin_setting_configtext(
-        'naas/naas_refresh_limit',
-        get_string('naas_refresh_limit', 'naas'),
-        get_string('naas_refresh_limit_desc', 'naas', \mod_naas\search_cache::MAX_ENTRIES),
-        (string) \mod_naas\task\refresh_catalogue::DEFAULT_LIMIT,
-        PARAM_INT
     ));
 }

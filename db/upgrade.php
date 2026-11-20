@@ -111,7 +111,7 @@ function xmldb_naas_upgrade($oldversion) {
         // The first cache build used a 40-search nightly cap. Refresh the whole
         // keyspace so every landing section stays warm.
         if ((string) get_config('naas', 'naas_refresh_limit') === '40') {
-            set_config('naas_refresh_limit', \mod_naas\task\refresh_catalogue::DEFAULT_LIMIT, 'naas');
+            set_config('naas_refresh_limit', 64, 'naas');
         }
         // Naas savepoint reached.
         upgrade_mod_savepoint(true, 2026110400, 'naas');
@@ -135,6 +135,12 @@ function xmldb_naas_upgrade($oldversion) {
 
         // Naas savepoint reached.
         upgrade_mod_savepoint(true, 2026110401, 'naas');
+    }
+    if ($oldversion < 2026111900) {
+        // The catalogue is read live from NaaS: the nightly refresh and its limit are gone.
+        unset_config('naas_refresh_limit', 'naas');
+        // Naas savepoint reached.
+        upgrade_mod_savepoint(true, 2026111900, 'naas');
     }
     return true;
 }

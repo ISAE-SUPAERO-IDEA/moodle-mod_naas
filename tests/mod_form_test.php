@@ -297,9 +297,11 @@ final class mod_form_test extends advanced_testcase {
     public function test_validation_checks_the_integration_code_of_a_new_nugget(): void {
         $this->resetAfterTest(true);
         set_config('naas_require_integration_code', 1, 'naas');
-        $config = (object) array_merge((array) get_config('naas'), (array) $GLOBALS['CFG']);
-        $nugget = ['nugget_id' => 'nid-code', 'name' => 'Hello World'];
-        \mod_naas\nugget_cache::store('nid-code', json_encode(['payload' => $nugget]), $config);
+        set_config('naas_endpoint', 'https://api.naas.example/api', 'naas');
+        // Each check of a new Nugget reads it from NaaS: one answer per validation below.
+        $nugget = json_encode(['payload' => ['nugget_id' => 'nid-code', 'name' => 'Hello World']]);
+        \curl::mock_response($nugget);
+        \curl::mock_response($nugget);
 
         $generator = $this->getDataGenerator();
         $course = $generator->create_course();

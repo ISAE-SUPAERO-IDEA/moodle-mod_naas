@@ -25,15 +25,10 @@
 namespace mod_naas\external;
 
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\test_config::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\refresh_cache::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\get_nugget::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\view_nugget::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\get_nugget_preview::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\get_domain::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\get_structure::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\get_person::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\search_nuggets::class)]
-#[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\check_catalogue::class)]
 /**
  * Every function declared in db/services.php resolves to a described web service.
  *
@@ -43,15 +38,10 @@ namespace mod_naas\external;
  * @copyright  2019 onwards ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers \mod_naas\external\test_config
- * @covers \mod_naas\external\refresh_cache
  * @covers \mod_naas\external\get_nugget
  * @covers \mod_naas\external\view_nugget
  * @covers \mod_naas\external\get_nugget_preview
- * @covers \mod_naas\external\get_domain
- * @covers \mod_naas\external\get_structure
- * @covers \mod_naas\external\get_person
  * @covers \mod_naas\external\search_nuggets
- * @covers \mod_naas\external\check_catalogue
  */
 final class services_test extends \advanced_testcase {
     #[\PHPUnit\Framework\Attributes\DataProvider('declared_service_provider')]
@@ -94,15 +84,10 @@ final class services_test extends \advanced_testcase {
     public function test_service_names_map_to_one_class_each(): void {
         $expected = [
             'mod_naas_test_config' => 'mod_naas\external\test_config',
-            'mod_naas_refresh_cache' => 'mod_naas\external\refresh_cache',
             'mod_naas_get_nugget' => 'mod_naas\external\get_nugget',
             'mod_naas_view_nugget' => 'mod_naas\external\view_nugget',
             'mod_naas_get_nugget_preview' => 'mod_naas\external\get_nugget_preview',
-            'mod_naas_get_domain' => 'mod_naas\external\get_domain',
-            'mod_naas_get_structure' => 'mod_naas\external\get_structure',
-            'mod_naas_get_person' => 'mod_naas\external\get_person',
             'mod_naas_search_nuggets' => 'mod_naas\external\search_nuggets',
-            'mod_naas_check_catalogue' => 'mod_naas\external\check_catalogue',
         ];
         $functions = self::declared_functions();
 
@@ -113,6 +98,10 @@ final class services_test extends \advanced_testcase {
         }
         $this->assertSame('mod_naas\external\xapi', $functions['mod_naas_post_xapi_statement']['classname']);
         $this->assertCount(count($expected) + 1, $functions);
+        foreach (['refresh_cache', 'check_catalogue', 'get_person', 'get_structure', 'get_domain'] as $removed) {
+            $this->assertArrayNotHasKey('mod_naas_' . $removed, $functions, 'the live catalogue needs no ' . $removed);
+            $this->assertFalse(class_exists('mod_naas\\external\\' . $removed), $removed);
+        }
     }
 
     /**

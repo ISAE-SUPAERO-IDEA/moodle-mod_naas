@@ -311,13 +311,13 @@ final class root_scripts_coverage_test extends \advanced_testcase {
         [, $naas, $user] = $this->setup_activity();
         $this->setUser($user);
         $this->request(['id' => $naas->cmid]);
-        // Served last queued first: nugget data, then its LTI configuration.
+        // Served last queued first: the Nugget with its names, then its LTI configuration.
         \curl::mock_response(json_encode(['payload' => [
             'url' => 'https://player.example.test/lti',
             'key' => 'lti-key',
             'secret' => 'lti-secret',
         ]]));
-        \curl::mock_response(json_encode(['payload' => ['version_id' => 'v-1']]));
+        \curl::mock_response(json_encode(['payload' => ['nugget' => ['version_id' => 'v-1'], 'labels' => []]]));
 
         $html = $this->run_script('launch.php');
 
@@ -422,20 +422,15 @@ final class root_scripts_coverage_test extends \advanced_testcase {
 
         $expected = [
             'naasheading_about', 'naasheading_connection', 'naasnaas_endpoint', 'naasnaas_username',
-            'naasnaas_password', 'naasnaas_structure_id', 'naastest_connection_ui', 'naasheading_cache',
-            'naasrefresh_cache_ui', 'naasheading_privacy', 'naasnaas_privacy_learner_mail',
-            'naasnaas_privacy_learner_name', 'naasheading_learner', 'naasnaas_feedback', 'naasnaas_nugbot',
-            'naasheading_catalogue', 'naasnaas_license_filter', 'naasnaas_access_filter', 'naasnaas_filter',
-            'naasnaas_require_integration_code', 'naasheading_appearance', 'naasnaas_css', 'naasheading_advanced',
-            'naasnaas_timeout', 'naasnaas_ssl_noverify', 'naasnaas_require_outcome_oauth', 'naasnaas_refresh_limit',
+            'naasnaas_password', 'naasnaas_structure_id', 'naastest_connection_ui', 'naasheading_privacy',
+            'naasnaas_privacy_learner_mail', 'naasnaas_privacy_learner_name', 'naasheading_learner', 'naasnaas_feedback',
+            'naasnaas_nugbot', 'naasheading_catalogue', 'naasnaas_license_filter', 'naasnaas_access_filter',
+            'naasnaas_filter', 'naasnaas_require_integration_code', 'naasheading_appearance', 'naasnaas_css',
+            'naasheading_advanced', 'naasnaas_timeout', 'naasnaas_ssl_noverify', 'naasnaas_require_outcome_oauth',
         ];
         $this->assertSame($expected, array_keys((array) $settings->settings));
         $this->assertInstanceOf(admin\action_button_setting::class, $settings->settings->naastest_connection_ui);
         $this->assertSame('https://api.naas-edu.eu/api', $settings->settings->naasnaas_endpoint->defaultsetting);
-        $this->assertSame(
-            (string) task\refresh_catalogue::DEFAULT_LIMIT,
-            $settings->settings->naasnaas_refresh_limit->defaultsetting
-        );
         $this->assertStringContainsString('mod_naas/admin_settings', $PAGE->requires->get_end_code());
         $this->assertStringContainsString(
             get_string('naas_settings_require_outcome_oauth_off', 'naas'),

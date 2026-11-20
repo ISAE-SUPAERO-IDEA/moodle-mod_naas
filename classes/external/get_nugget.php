@@ -25,7 +25,7 @@
 namespace mod_naas\external;
 
 /**
- * Get the default version of a Nugget, from the Moodle cache or from NaaS.
+ * Get the default version of a Nugget and the names it shows, from NaaS.
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
@@ -42,12 +42,6 @@ class get_nugget extends naas_external_base {
             [
                 'courseId' => new \core_external\external_value(PARAM_INT, 'Course ID'),
                 'nuggetId' => new \core_external\external_value(PARAM_TEXT, 'Nugget ID'),
-                'mode' => new \core_external\external_value(
-                    PARAM_ALPHAEXT,
-                    'cache_first to serve a stored document, revalidate to force a live call',
-                    VALUE_DEFAULT,
-                    'cache_first'
-                ),
             ]
         );
     }
@@ -61,22 +55,16 @@ class get_nugget extends naas_external_base {
     }
 
     /**
-     * Get nugget method.
-     *
-     * Reopening an activity form used to cost a NaaS round-trip every time.
-     * In cache_first mode Moodle answers from its own copy and flags
-     * `_cache.hit`; the widget then revalidates in the background and only
-     * swaps the card when `modification_date` or `version_id` moved.
+     * Get nugget method: the Nugget with `labels` (one NaaS call).
      *
      * @param int $courseid
      * @param string $nuggetid
-     * @param string $mode
      * @return string the JSON encoded response.
      */
-    public static function execute(int $courseid, string $nuggetid, string $mode = 'cache_first') {
+    public static function execute(int $courseid, string $nuggetid) {
         $params = self::validate_parameters(
             self::execute_parameters(),
-            ['courseId' => $courseid, 'nuggetId' => $nuggetid, 'mode' => $mode]
+            ['courseId' => $courseid, 'nuggetId' => $nuggetid]
         );
 
         // Context validation.
@@ -86,23 +74,7 @@ class get_nugget extends naas_external_base {
 
         self::validate_id_param($params['nuggetId'], 'nuggetId');
 
-        $config = self::naas_config();
-
-        if ($params['mode'] !== 'revalidate') {
-            $cached = \mod_naas\nugget_cache::get($params['nuggetId'], $config);
-            if ($cached !== null) {
-                return \mod_naas\nugget_cache::response($cached, true);
-            }
-        }
-
-        $naas = static::make_naas_client($config);
-        $url = "/nuggets/{$params['nuggetId']}/default_version";
-        $result = self::sanitise_json_response($naas->request_raw('GET', $url));
-
-        $entry = \mod_naas\nugget_cache::store($params['nuggetId'], $result, $config);
-        if ($entry === null) {
-            return $result;
-        }
-        return \mod_naas\nugget_cache::response($entry, false);
+        $naas = static::make_naas_client(self::naas_config());
+        return self::nugget_with_labels($naas->catalogue_nugget($params['nuggetId']));
     }
 }

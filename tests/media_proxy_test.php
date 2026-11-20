@@ -40,7 +40,7 @@ final class media_proxy_test extends advanced_testcase {
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
     /**
-     * Isolate config and caches.
+     * Isolate config.
      */
     protected function setUp(): void {
         parent::setUp();
@@ -267,7 +267,10 @@ final class media_proxy_test extends advanced_testcase {
         );
     }
 
-    public function test_fetch_returns_and_caches_an_image(): void {
+    /**
+     * Moodle keeps no copy of the images: each fetch asks NaaS, the browser caches them.
+     */
+    public function test_fetch_returns_the_image_without_keeping_a_copy(): void {
         $proxy = $this->proxy_answering(base64_decode(self::PNG));
         $url = 'https://api.naas.example/api/a.png';
 
@@ -276,8 +279,9 @@ final class media_proxy_test extends advanced_testcase {
         $this->assertSame('png', $image['extension']);
 
         $again = $proxy::fetch($url);
-        $this->assertSame($image['bytes'], $again['bytes']);
-        $this->assertCount(1, $proxy::$curl->requested, 'The second request must come from the cache.');
+        $this->assertSame($image, $again);
+        $this->assertSame([$url, $url], $proxy::$curl->requested, 'Two fetches are two NaaS requests.');
+        $this->assertFalse(defined(media_proxy::class . '::CACHE_AREA'));
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('unusable_answer_provider')]

@@ -43,13 +43,12 @@ final class media_proxy_frame_test extends \advanced_testcase {
     private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
     /**
-     * Isolate config and caches.
+     * Isolate config.
      */
     protected function setUp(): void {
         parent::setUp();
         $this->resetAfterTest(true);
         set_config('naas_endpoint', self::ENDPOINT, 'naas');
-        \cache::make('mod_naas', media_proxy::CACHE_AREA)->purge();
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('frame_url_provider')]
@@ -93,9 +92,10 @@ final class media_proxy_frame_test extends \advanced_testcase {
     }
 
     /**
-     * Without an override, images are fetched with Moodle's curl client and then cached.
+     * Without an override, images are fetched with Moodle's curl client, once per request.
      */
-    public function test_fetch_uses_moodle_curl_and_caches_the_image(): void {
+    public function test_fetch_uses_moodle_curl_for_every_request(): void {
+        \curl::mock_response(base64_decode(self::PNG));
         \curl::mock_response(base64_decode(self::PNG));
         $url = self::ENDPOINT . '/thumbnails/structure/isae/thumbnail';
 
@@ -104,7 +104,10 @@ final class media_proxy_frame_test extends \advanced_testcase {
 
         $this->assertSame(['image/png', 'png'], [$image['mime'], $image['extension']]);
         $this->assertSame(base64_decode(self::PNG), $image['bytes']);
-        $this->assertSame($image, $again, 'The second read is served from the cache, with no response left to mock.');
+        $this->assertSame($image, $again);
+        $mocks = new \ReflectionProperty(\curl::class, 'mockresponses');
+        $mocks->setAccessible(true);
+        $this->assertSame([], $mocks->getValue(), 'Each read used one mocked response: no copy is kept.');
     }
 
     /**

@@ -31,7 +31,7 @@ require_once(__DIR__ . '/../fixtures/naas_client_stubs.php');
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\search_nuggets::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\naas_external_base::class)]
 /**
- * Tests for search_nuggets: access control, the search URL sent and the search cache.
+ * Tests for search_nuggets: access control, the search sent and its answer.
  *
  * NaaS is never reached: the NaaS client is injected through proxy_using().
  *
@@ -128,7 +128,8 @@ final class search_nuggets_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error:proxy_naas_api:curl', $e->errorcode);
         }
-        $this->assertStringContainsString('page_size=6', $client->captured['service']);
+        $this->assertSame('/catalogue/search', $client->captured['service']);
+        $this->assertSame(6, $client->captured['params']['page_size']);
     }
 
     /**
@@ -151,81 +152,109 @@ final class search_nuggets_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error:proxy_naas_api:curl', $e->errorcode);
         }
-        $this->assertStringContainsString('nql=type%3Avideo', $client->captured['service']);
+        $this->assertSame('type:video', $client->captured['params']['nql']);
     }
 
-    // Search cache.
+    // One live search per screen (GET /catalogue/search).
 
     /**
-     * The landing search is stored in the catalogue snapshot and in the search cache, then served from it.
+     * The options, the default version flag and the facets the widget shows are sent in one call.
      */
-    public function test_search_nuggets_caches_the_landing_page(): void {
-        $course = $this->log_in_as_teacher_with_clean_caches();
+    public function test_search_nuggets_sends_the_options_and_the_aggregations(): void {
+        $course = $this->log_in_as_teacher();
         $naas = $this->routing_client(function (): string {
             return self::SEARCH;
         });
         $proxy = $this->proxy_using($naas);
 
-        $live = json_decode($proxy::execute($course->id, []), true);
-        $cached = json_decode($proxy::execute($course->id, []), true);
+        $proxy::execute($course->id, ['fulltext' => 'wing', 'page_size' => 12, 'producers' => ['isae', 'onera']]);
 
-        $this->assertFalse($live['_cache']['hit']);
-        $this->assertTrue($cached['_cache']['hit']);
-        $this->assertSame('First', $cached['items'][0]['name']);
-        $this->assertCount(1, $naas->calls);
-        $this->assertSame(1, \mod_naas\catalogue_cache::get()['search']['results_count']);
+        $this->assertSame(['/catalogue/search'], $naas->services());
+        $params = $naas->calls[0]['params'];
+        $this->assertSame('wing', $params['fulltext']);
+        $this->assertSame(12, $params['page_size']);
+        $this->assertSame(['isae', 'onera'], $params['producers']);
+        $this->assertSame('true', $params['is_default_version']);
+        $this->assertSame(search_nuggets::AGGREGATIONS, $params['aggregation']);
+        $this->assertSame(
+            ['related_domains', 'level', 'language', 'producers', 'authors', 'type'],
+            search_nuggets::AGGREGATIONS
+        );
     }
 
     /**
-     * A producer clicked by id is served from the page cached under its uuid.
+     * Every search reaches NaaS and its answer, labels included, is returned compacted.
      */
-    public function test_search_nuggets_serves_a_producer_page_cached_under_another_id(): void {
-        global $CFG;
-        $course = $this->log_in_as_teacher_with_clean_caches();
-        $config = (object) array_merge((array) get_config('naas'), (array) $CFG);
-        \mod_naas\catalogue_cache::store([
-            'fingerprint' => \mod_naas\catalogue_cache::fingerprint($config),
-            'producers' => [['structure_id' => 'isae', 'uuid' => 'uuid-isae']],
-        ]);
-        $naas = $this->routing_client(function (): string {
-            return self::SEARCH;
+    public function test_search_nuggets_returns_each_live_answer(): void {
+        $course = $this->log_in_as_teacher();
+        $body = '{"payload":{"items":[{"nugget_id":"n-1"}],"results_count":1,'
+            . '"labels":{"structures":{"isae":{"name":"ISAE-SUPAERO","acronym":"ISAE"}},"persons":{},"domains":{}}}}';
+        $naas = $this->routing_client(function () use ($body): string {
+            return str_replace('{"nugget_id"', '{ "nugget_id"', $body);
         });
         $proxy = $this->proxy_using($naas);
 
-        $proxy::execute($course->id, ['producers' => ['uuid-isae']]);
-        $result = json_decode($proxy::execute($course->id, ['producers' => ['isae']]), true);
-
-        $this->assertTrue($result['_cache']['hit']);
-        $this->assertCount(1, $naas->calls, 'The alias hit must not reach NaaS.');
-        $this->assertStringContainsString('producers=uuid-isae', $naas->calls[0]['service']);
+        $this->assertSame($body, $proxy::execute($course->id, []));
+        $this->assertSame($body, $proxy::execute($course->id, []));
+        $this->assertCount(2, $naas->calls);
     }
 
     /**
-     * A search answer that cannot be decoded is passed through and not cached.
+     * The licence post-filter still drops the Nuggets this institute may not use, and keeps the labels.
+     */
+    public function test_search_nuggets_applies_the_licence_post_filter(): void {
+        $course = $this->log_in_as_teacher();
+        set_config('naas_structure_id', 'inst-1', 'naas');
+        set_config('naas_license_filter', \mod_naas\catalogue_filters::LICENSE_COMMERCIAL, 'naas');
+        $naas = $this->routing_client(function (): string {
+            return json_encode(['payload' => [
+                'items' => [
+                    ['nugget_id' => 'ok', 'access_licences' => [['structure_id' => 'inst-1', 'rights' => ['co', 'uu']]]],
+                    ['nugget_id' => 'nc', 'access_licences' => [['structure_id' => 'inst-1', 'rights' => ['nc']]]],
+                ],
+                'results_count' => 2,
+                'labels' => ['domains' => ['aero' => 'Aéronautique']],
+            ]]);
+        });
+
+        $result = json_decode($this->proxy_using($naas)::execute($course->id, ['license' => ['cc-by']]), true);
+
+        $this->assertSame(['ok'], array_column($result['payload']['items'], 'nugget_id'));
+        $this->assertSame(1, $result['payload']['results_count']);
+        $this->assertSame('Aéronautique', $result['payload']['labels']['domains']['aero']);
+        $this->assertSame("nugget:access_licences/*/rights = 'co'", $naas->calls[0]['params']['nql']);
+        $this->assertArrayNotHasKey('license', $naas->calls[0]['params']);
+    }
+
+    /**
+     * A search answer that cannot be decoded is passed through.
      */
     public function test_search_nuggets_passes_an_unusable_answer_through(): void {
-        $course = $this->log_in_as_teacher_with_clean_caches();
+        $course = $this->log_in_as_teacher();
         $naas = $this->routing_client(function (): string {
             return 'upstream error';
         });
         $proxy = $this->proxy_using($naas);
 
         $this->assertSame('upstream error', $proxy::execute($course->id, []));
-        $this->assertSame('upstream error', $proxy::execute($course->id, []));
-        $this->assertCount(2, $naas->calls);
-        $this->assertNull(\mod_naas\catalogue_cache::get());
+        $this->assertCount(1, $naas->calls);
     }
 
     /**
-     * Log in as an editing teacher of a fresh course, with empty catalogue and search caches.
+     * The removed `mode` parameter is no longer accepted.
+     */
+    public function test_search_nuggets_has_no_mode_parameter(): void {
+        $this->assertSame(['courseId', 'searchOptions'], array_keys(search_nuggets::execute_parameters()->keys));
+    }
+
+    /**
+     * Log in as an editing teacher of a fresh course.
      *
      * @return \stdClass The course.
      */
-    private function log_in_as_teacher_with_clean_caches(): \stdClass {
+    private function log_in_as_teacher(): \stdClass {
         $this->resetAfterTest(true);
         set_config('naas_endpoint', 'https://api.naas.example/api', 'naas');
-        \mod_naas\catalogue_cache::purge();
-        \mod_naas\search_cache::purge();
         $course = $this->getDataGenerator()->create_course();
         $user = $this->getDataGenerator()->create_user();
         $this->getDataGenerator()->enrol_user($user->id, $course->id, 'editingteacher');

@@ -31,7 +31,7 @@ require_once(__DIR__ . '/../fixtures/naas_client_stubs.php');
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\get_nugget::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\naas_external_base::class)]
 /**
- * Tests for get_nugget: access control, input validation, the request sent and the Nugget cache.
+ * Tests for get_nugget: access control, input validation, the request sent and the Nugget returned.
  *
  * NaaS is never reached: the NaaS client is injected through proxy_using().
  *
@@ -202,53 +202,61 @@ final class get_nugget_test extends \advanced_testcase {
         ];
     }
 
-    // Nugget cache.
+    // Live Nugget with its names.
 
     /**
-     * get_nugget stores the live document, answers the next call from the cache, and revalidates on request.
+     * get_nugget reads GET /catalogue/nuggets/{id} at every call and returns the Nugget with its labels.
      */
-    public function test_get_nugget_caches_the_document(): void {
-        $course = $this->log_in_as_teacher_with_clean_caches();
+    public function test_get_nugget_returns_the_nugget_with_its_labels(): void {
+        $course = $this->log_in_as_teacher();
         $naas = $this->routing_client(function (): string {
-            return '{"payload":{"nugget_id":"n-1","name":"First","modification_date":"2026-05-01","version_id":"v-1"}}';
+            return json_encode(['payload' => [
+                'nugget' => ['nugget_id' => 'n-1', 'name' => 'First', 'version_id' => 'v-1'],
+                'labels' => ['structures' => ['isae' => ['name' => 'ISAE-SUPAERO', 'acronym' => 'ISAE']]],
+            ]]);
         });
         $proxy = $this->proxy_using($naas);
 
-        $live = json_decode($proxy::execute($course->id, 'n-1'), true);
-        $cached = json_decode($proxy::execute($course->id, 'n-1'), true);
-        $revalidated = json_decode($proxy::execute($course->id, 'n-1', 'revalidate'), true);
+        $first = json_decode($proxy::execute($course->id, 'n-1'), true);
+        $second = json_decode($proxy::execute($course->id, 'n-1'), true);
 
-        $this->assertSame(['First', false], [$live['name'], $live['_cache']['hit']]);
-        $this->assertSame(['First', true], [$cached['name'], $cached['_cache']['hit']]);
-        $this->assertSame(['modification_date' => '2026-05-01', 'version_id' => 'v-1'], $cached['_cache']['digest']);
-        $this->assertFalse($revalidated['_cache']['hit']);
-        $this->assertSame(['/nuggets/n-1/default_version', '/nuggets/n-1/default_version'], $naas->services());
+        $this->assertSame('First', $first['name']);
+        $this->assertSame('ISAE', $first['labels']['structures']['isae']['acronym']);
+        $this->assertArrayNotHasKey('_cache', $first);
+        $this->assertSame($first, $second);
+        $this->assertSame(['/catalogue/nuggets/n-1', '/catalogue/nuggets/n-1'], $naas->services());
+        $this->assertSame([null, null], array_column($naas->calls, 'params'));
     }
 
     /**
-     * A NaaS answer that is not a Nugget document is passed through and not cached.
+     * A NaaS answer that is not a Nugget document is passed through.
      */
     public function test_get_nugget_passes_an_unusable_answer_through(): void {
-        $course = $this->log_in_as_teacher_with_clean_caches();
+        $course = $this->log_in_as_teacher();
         $naas = $this->routing_client(function (): string {
             return '{"error":"gone"}';
         });
         $proxy = $this->proxy_using($naas);
 
         $this->assertSame('{"error":"gone"}', $proxy::execute($course->id, 'n-1'));
-        $this->assertSame('{"error":"gone"}', $proxy::execute($course->id, 'n-1'));
-        $this->assertCount(2, $naas->calls);
+        $this->assertCount(1, $naas->calls);
     }
 
     /**
-     * Log in as an editing teacher of a fresh course, with an empty Nugget cache.
+     * The removed `mode` parameter is no longer accepted.
+     */
+    public function test_get_nugget_has_no_mode_parameter(): void {
+        $this->assertSame(['courseId', 'nuggetId'], array_keys(get_nugget::execute_parameters()->keys));
+    }
+
+    /**
+     * Log in as an editing teacher of a fresh course.
      *
      * @return \stdClass The course.
      */
-    private function log_in_as_teacher_with_clean_caches(): \stdClass {
+    private function log_in_as_teacher(): \stdClass {
         $this->resetAfterTest(true);
         set_config('naas_endpoint', 'https://api.naas.example/api', 'naas');
-        \mod_naas\nugget_cache::purge();
         $course = $this->getDataGenerator()->create_course();
         $user = $this->getDataGenerator()->create_user();
         $this->getDataGenerator()->enrol_user($user->id, $course->id, 'editingteacher');

@@ -31,7 +31,7 @@ require_once(__DIR__ . '/../fixtures/naas_client_stubs.php');
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\view_nugget::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\naas_external_base::class)]
 /**
- * Tests for view_nugget: login, enrolment and capability gates, and the stored Nugget id check.
+ * Tests for view_nugget: login, enrolment and capability gates, the stored Nugget id check and the shared answer.
  *
  * NaaS is never reached: the NaaS client is injected through proxy_using().
  *
@@ -196,6 +196,60 @@ final class view_nugget_test extends \advanced_testcase {
         } catch (\invalid_parameter_exception $e) {
             $this->assertSame([], $client->captured);
         }
+    }
+
+    /**
+     * The learner gets the Nugget with its labels; learners opening it within a minute share one NaaS call.
+     */
+    public function test_view_nugget_shares_one_naas_call_per_minute(): void {
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+        $client = $this->routing_client(function (string $service): string {
+            return json_encode(['payload' => [
+                'nugget' => ['nugget_id' => 'n-1', 'version_id' => 'v-1', 'name' => 'Wings'],
+                'labels' => ['persons' => ['enc' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']]],
+            ]]);
+        });
+        $proxy = $this->proxy_using($client);
+
+        foreach (['first', 'second'] as $name) {
+            $user = $this->getDataGenerator()->create_user(['username' => $name]);
+            $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+            $this->setUser($user);
+            $result = json_decode($proxy::execute($naas->cmid), true);
+            $this->assertSame('Wings', $result['name']);
+            $this->assertSame('Lovelace', $result['labels']['persons']['enc']['lastname']);
+        }
+        $this->assertSame(['/catalogue/nuggets/' . $naas->nugget_id], $client->services());
+    }
+
+    /**
+     * The launch that follows the learner page reads the Nugget from the same cache: only /lti reaches NaaS.
+     */
+    public function test_view_nugget_and_the_launch_share_the_nugget(): void {
+        $this->resetAfterTest(true);
+        $_SERVER['SERVER_NAME'] = 'localhost';
+        $course = $this->getDataGenerator()->create_course();
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $client = $this->routing_client(function (string $service): string {
+            if (substr($service, -4) === '/lti') {
+                return '{"payload":{"url":"https://player.example/lti","key":"k","secret":"s"}}';
+            }
+            return '{"payload":{"nugget":{"nugget_id":"n-1","version_id":"v-1"},"labels":{}}}';
+        });
+
+        $this->proxy_using($client)::execute($naas->cmid);
+        $output = \mod_naas\naas_lti::lti_launch($naas->cmid, '', $client);
+
+        $this->assertStringContainsString('https://player.example/lti', $output);
+        $this->assertSame(
+            ['/catalogue/nuggets/' . $naas->nugget_id, '/nuggets/' . $naas->nugget_id . '/lti'],
+            $client->services()
+        );
     }
 
     /**
