@@ -2,6 +2,22 @@
 
 _All notable changes to the NaaS Moodle plugin will be documented in this file._
 
+## Version 3.2.0 (unreleased)
+
+### Feature
+- The Nugget catalogue is read live from NaaS: one call per screen (landing, each search, each filter, each page) returns the Nuggets, the filters and the names of their producers, authors and domains
+- Opening an activity reads the Nugget and its names in one call, shared for one minute by every learner of the site, together with its LTI configuration
+
+### Removed
+- The catalogue cache (snapshot, cached searches, cached names, cached Nugget documents and images), the nightly task "Refresh the Nugget catalogue cache", the "Refresh cache" button and the "Nightly refresh limit" setting
+- The web services `mod_naas_check_catalogue`, `mod_naas_refresh_cache`, `mod_naas_get_person`, `mod_naas_get_structure` and `mod_naas_get_domain`
+- Author e-mail addresses: NaaS never sends them and the plugin lists authors by name only (integration code dialog, About sheet), for the authors' privacy
+
+### Upgrade notes
+- **Needs a NaaS API with the `/api/catalogue` routes** (NaaS branch `feat/naas-api/moodle-catalogue`) and the Nuxeo bundle that returns up to 100 producers. Deploy NaaS first
+- When NaaS cannot be reached, the catalogue shows an error with a Retry button instead of the cached copy
+- "Test connection" only tests the connection; it no longer stores anything
+
 ## Version 3.1.0 (unreleased)
 
 ### Feature
