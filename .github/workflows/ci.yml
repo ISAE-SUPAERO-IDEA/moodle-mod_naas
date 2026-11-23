@@ -112,8 +112,9 @@ jobs:
         shell: bash
         env:
           # Fail when tests silently stop running (bad discovery, skipped files).
-          # Raise it when tests are added; 744 tests ran on 2026-11-06.
-          MIN_PHPUNIT_TESTS: 740
+          # Raise it when tests are added; 577 tests ran on 2026-11-23, after the
+          # live catalogue (3.2.0) removed the catalogue cache and its tests.
+          MIN_PHPUNIT_TESTS: 570
         run: |
           moodle-plugin-ci phpunit --fail-on-warning | tee phpunit.log
           count=$(grep -oE '(OK \(|Tests: )[0-9]+' phpunit.log | grep -oE '[0-9]+' | tail -1)
