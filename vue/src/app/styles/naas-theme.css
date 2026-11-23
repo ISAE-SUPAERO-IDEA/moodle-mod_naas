@@ -27,6 +27,14 @@
   --naas-shadow-md: 0 6px 20px rgba(0, 0, 0, 0.14);
   --naas-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.18);
   --naas-transition: 0.18s ease;
+  --naas-max-width: 1320px;
+
+  /* Some themes give the page the whole screen width: keep the cards, the
+     results and the Nugget itself in a centred column instead. */
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--naas-max-width);
+  margin-inline: auto;
 }
 
 /* Shimmering placeholder block — same sheen as the NuggetSkeleton card. */

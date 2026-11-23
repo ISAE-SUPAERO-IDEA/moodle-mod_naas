@@ -100,8 +100,16 @@
     margin: 0;
 }
 
+/* Same centred column as the widget (--naas-max-width in the widget theme). */
+.path-mod-naas .course-button,
+.path-mod-naas .next-activity {
+    box-sizing: border-box;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 0 18px;
+}
+
 .path-mod-naas .course-button {
-    margin: 0 18px;
     height: 40px;
 }
 
