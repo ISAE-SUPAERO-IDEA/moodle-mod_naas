@@ -111,6 +111,9 @@ export default [
       ],
       "vue/multi-word-component-names": "off",
       "no-useless-assignment": "off",
+      // The picker sits inside the Moodle activity form: a button without a
+      // type would submit it.
+      "vue/html-button-has-type": "error",
     },
   },
   {

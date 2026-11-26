@@ -46,7 +46,7 @@ final class search_nuggets_test extends \advanced_testcase {
 
     /** A NaaS search answer with one Nugget and one producer bucket. */
     private const SEARCH = '{"payload":{"items":[{"nugget_id":"n-1","name":"First","modification_date":"2026-05-01"}],'
-        . '"aggregations":{"producers":{"buckets":[{"key":"managed_by:structure:isae","docCount":1}]}},"results_count":1}}';
+        . '"aggregations":{"producers":{"buckets":[{"key":"isae","docCount":1}]}},"results_count":1}}';
 
     // Access control.
 
@@ -133,6 +133,41 @@ final class search_nuggets_test extends \advanced_testcase {
     }
 
     /**
+     * The page size sent to NaaS: 6 when missing or below 1 (NaaS answers 0 with the whole catalogue), at most 50.
+     *
+     * @return array
+     */
+    public static function page_size_provider(): array {
+        return [
+            'missing' => [[], 6],
+            'zero' => [['page_size' => 0], 6],
+            'negative' => [['page_size' => -3], 6],
+            'widget' => [['page_size' => 9], 9],
+            'maximum' => [['page_size' => 50], 50],
+            'too large' => [['page_size' => 5000], 50],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('page_size_provider')]
+    /**
+     * The page size is kept between 1 and 50.
+     *
+     * @dataProvider page_size_provider
+     * @param array $options
+     * @param int $expected
+     */
+    public function test_search_nuggets_bounds_the_page_size(array $options, int $expected): void {
+        $course = $this->log_in_as_teacher();
+        $naas = $this->routing_client(function (): string {
+            return self::SEARCH;
+        });
+
+        $this->proxy_using($naas)::execute($course->id, $options);
+
+        $this->assertSame($expected, $naas->calls[0]['params']['page_size']);
+    }
+
+    /**
      * When naas_filter is configured, search must add an encoded nql parameter.
      */
     public function test_search_nuggets_adds_nql_when_filter_configured(): void {
@@ -158,9 +193,9 @@ final class search_nuggets_test extends \advanced_testcase {
     // One live search per screen (GET /catalogue/search).
 
     /**
-     * The options, the default version flag and the facets the widget shows are sent in one call.
+     * The options and the default version flag are sent in one call; NaaS chooses the facets.
      */
-    public function test_search_nuggets_sends_the_options_and_the_aggregations(): void {
+    public function test_search_nuggets_sends_the_options_in_one_call(): void {
         $course = $this->log_in_as_teacher();
         $naas = $this->routing_client(function (): string {
             return self::SEARCH;
@@ -175,11 +210,7 @@ final class search_nuggets_test extends \advanced_testcase {
         $this->assertSame(12, $params['page_size']);
         $this->assertSame(['isae', 'onera'], $params['producers']);
         $this->assertSame('true', $params['is_default_version']);
-        $this->assertSame(search_nuggets::AGGREGATIONS, $params['aggregation']);
-        $this->assertSame(
-            ['related_domains', 'level', 'language', 'producers', 'authors', 'type'],
-            search_nuggets::AGGREGATIONS
-        );
+        $this->assertArrayNotHasKey('aggregation', $params);
     }
 
     /**
@@ -188,7 +219,7 @@ final class search_nuggets_test extends \advanced_testcase {
     public function test_search_nuggets_returns_each_live_answer(): void {
         $course = $this->log_in_as_teacher();
         $body = '{"payload":{"items":[{"nugget_id":"n-1"}],"results_count":1,'
-            . '"labels":{"structures":{"isae":{"name":"ISAE-SUPAERO","acronym":"ISAE"}},"persons":{},"domains":{}}}}';
+            . '"entities":{"structures":{"isae":{"name":"ISAE-SUPAERO","acronym":"ISAE"}},"persons":{},"domains":{}}}}';
         $naas = $this->routing_client(function () use ($body): string {
             return str_replace('{"nugget_id"', '{ "nugget_id"', $body);
         });
@@ -213,7 +244,7 @@ final class search_nuggets_test extends \advanced_testcase {
                     ['nugget_id' => 'nc', 'access_licences' => [['structure_id' => 'inst-1', 'rights' => ['nc']]]],
                 ],
                 'results_count' => 2,
-                'labels' => ['domains' => ['aero' => 'Aéronautique']],
+                'entities' => ['domains' => ['aero' => ['label' => 'Aéronautique']]],
             ]]);
         });
 
@@ -221,7 +252,7 @@ final class search_nuggets_test extends \advanced_testcase {
 
         $this->assertSame(['ok'], array_column($result['payload']['items'], 'nugget_id'));
         $this->assertSame(1, $result['payload']['results_count']);
-        $this->assertSame('Aéronautique', $result['payload']['labels']['domains']['aero']);
+        $this->assertSame('Aéronautique', $result['payload']['entities']['domains']['aero']['label']);
         $this->assertSame("nugget:access_licences/*/rights = 'co'", $naas->calls[0]['params']['nql']);
         $this->assertArrayNotHasKey('license', $naas->calls[0]['params']);
     }

@@ -50,9 +50,9 @@ function viewService(overrides: Partial<FakeService> = {}): FakeService {
         multilanguages: [{ language: "fr" }] as never,
         authors_data: undefined,
         domains_data: undefined,
-        labels: {
+        entities: {
           persons: { a1: { firstname: "Ada", lastname: "Lovelace" } },
-          domains: { d1: "Aeronautics" },
+          domains: { d1: { label: "Aeronautics" } },
         },
       })
     ),
@@ -130,6 +130,7 @@ describe("NuggetView", () => {
     );
 
     const select = el.querySelector<HTMLSelectElement>(".language-select")!;
+    expect(select.getAttribute("aria-label")).toBe("Language");
     expect(
       Array.from(select.options).map((o) => o.textContent?.trim())
     ).toEqual(["English", "French"]);

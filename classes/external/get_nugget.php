@@ -55,7 +55,7 @@ class get_nugget extends naas_external_base {
     }
 
     /**
-     * Get nugget method: the Nugget with `labels` (one NaaS call).
+     * Get nugget method: the Nugget with its `entities` (one NaaS call).
      *
      * @param int $courseid
      * @param string $nuggetid
@@ -74,7 +74,8 @@ class get_nugget extends naas_external_base {
 
         self::validate_id_param($params['nuggetId'], 'nuggetId');
 
+        self::release_session();
         $naas = static::make_naas_client(self::naas_config());
-        return self::nugget_with_labels($naas->catalogue_nugget($params['nuggetId']));
+        return self::nugget_with_entities($naas->catalogue_nugget($params['nuggetId']));
     }
 }

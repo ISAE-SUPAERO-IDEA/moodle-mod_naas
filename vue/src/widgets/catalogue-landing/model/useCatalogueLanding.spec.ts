@@ -37,7 +37,9 @@ const producers = {
 const landing = makeSearchResult([makeNugget()], {
   results_count: 42,
   aggregations: producers,
-  labels: { structures: { s1: { name: "Institute", acronym: "INST" } } },
+  entities: {
+    structures: { s1: { name: "Institute", acronym: "INST" } },
+  },
 });
 
 function setup(searchNuggets: ReturnType<typeof vi.fn>) {

@@ -32,6 +32,9 @@ class integration_code {
     /** Number of digits in a code. */
     const LENGTH = 6;
 
+    /** NaaS errors meaning that NaaS answered and does not know the Nugget. */
+    const UNKNOWN_NUGGET_ERRORS = ['error_nugget_not_found', 'error:naas_api:not_found', 'error:naas_api:bad_request'];
+
     /**
      * Whether the site requires a code to select a Nugget (admin setting).
      *
@@ -95,35 +98,48 @@ class integration_code {
         string $code,
         ?naas_client $client = null
     ): bool {
-        if (!self::is_required() || $nuggetid === '' || $nuggetid === $previousnuggetid) {
-            return true;
-        }
-        $nugget = self::load_nugget($nuggetid, $client);
-        if ($nugget === null) {
-            return false;
-        }
-        if (self::is_public($nugget)) {
-            return true;
-        }
-        return self::matches((string) ($nugget['name'] ?? ''), $code);
+        return self::selection_error($previousnuggetid, $nuggetid, $code, $client) === null;
     }
 
     /**
-     * Default version of a Nugget, from NaaS.
+     * Why the Nugget posted with the activity form is refused, if it is.
      *
-     * @param string $nuggetid
-     * @param naas_client|null $client
-     * @return array|null Null when NaaS cannot be reached or does not know the Nugget
+     * error:invalid_integration_code when NaaS answered and the code does not match or NaaS
+     * does not know the Nugget; error:integration_code_unchecked when NaaS could not answer.
+     * Nothing is checked in the cases listed on is_valid_selection().
+     *
+     * @param string $previousnuggetid Nugget saved before this save ("" for a new activity)
+     * @param string $nuggetid Posted Nugget
+     * @param string $code Posted code
+     * @param naas_client|null $client NaaS client (tests)
+     * @return string|null Null when the selection is accepted, else the key of the error string (component naas)
      */
-    private static function load_nugget(string $nuggetid, ?naas_client $client): ?array {
+    public static function selection_error(
+        string $previousnuggetid,
+        string $nuggetid,
+        string $code,
+        ?naas_client $client = null
+    ): ?string {
         global $CFG;
+        if (!self::is_required() || $nuggetid === '' || $nuggetid === $previousnuggetid) {
+            return null;
+        }
         $config = (object) array_merge((array) get_config('naas'), (array) $CFG);
         try {
             $payload = ($client ?? naas_client::create($config))->get_nugget_data($nuggetid);
         } catch (\moodle_exception $e) {
-            return null;
+            // Only a NaaS that answered may judge the code wrong: a failure to answer is not the teacher's mistake.
+            return in_array($e->errorcode, self::UNKNOWN_NUGGET_ERRORS, true)
+                ? 'error:invalid_integration_code'
+                : 'error:integration_code_unchecked';
         }
         $nugget = json_decode(json_encode($payload), true);
-        return is_array($nugget) && isset($nugget['name']) ? $nugget : null;
+        if (!is_array($nugget) || !isset($nugget['name'])) {
+            return 'error:invalid_integration_code';
+        }
+        if (self::is_public($nugget) || self::matches((string) $nugget['name'], $code)) {
+            return null;
+        }
+        return 'error:invalid_integration_code';
     }
 }

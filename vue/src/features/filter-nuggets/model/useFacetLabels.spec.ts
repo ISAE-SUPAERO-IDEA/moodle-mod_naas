@@ -63,18 +63,14 @@ describe("useFacetLabels", () => {
         enac: { name: "ENAC", acronym: "" },
       },
       persons: { [hash(1)]: { firstname: "Ada", lastname: "Lovelace" } },
-      domains: { "01.02": "Aerospace" },
+      domains: { "01.02": { label: "Aerospace" } },
     });
     const { localLabel, titleFor } = setup();
-    expect(localLabel("producers", `managed_by:structure:${ISAE}`)).toBe(
-      "ISAE"
-    );
+    expect(localLabel("producers", ISAE)).toBe("ISAE");
     expect(titleFor("producers", ISAE)).toBe("ISAE-SUPAERO");
     expect(localLabel("producers", "enac")).toBe("ENAC");
     expect(titleFor("producers", "enac")).toBe("");
-    expect(localLabel("authors", `authored_by:person:${hash(1)}`)).toBe(
-      "ADA LOVELACE"
-    );
+    expect(localLabel("authors", hash(1))).toBe("ADA LOVELACE");
     expect(titleFor("authors", hash(1))).toBe("");
     expect(localLabel("related_domains", "01.02")).toBe("Aerospace");
   });

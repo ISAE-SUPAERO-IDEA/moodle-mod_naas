@@ -330,6 +330,35 @@ final class mod_form_test extends advanced_testcase {
     }
 
     /**
+     * When NaaS cannot be reached to check the code, the teacher is not told the code is wrong.
+     */
+    public function test_validation_reports_an_integration_code_naas_could_not_check(): void {
+        $this->resetAfterTest(true);
+        set_config('naas_require_integration_code', 1, 'naas');
+        // Moodle's curl refuses blocked hosts without any network request: NaaS cannot be reached.
+        set_config('naas_endpoint', 'http://127.0.0.1/api', 'naas');
+        set_config('curlsecurityblockedhosts', '127.0.0.1');
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $teacher = $generator->create_user();
+        $generator->enrol_user($teacher->id, $course->id, 'editingteacher');
+        $this->setUser($teacher);
+
+        [, $context, $cw, $cm, $data] = \prepare_new_moduleinfo_data($course, 'naas', 0);
+        $this->init_test_page($context, $course);
+        $form = new mod_naas_mod_form($data, $cw->section, $cm, $course);
+
+        $payload = ['nugget_id' => 'nid-code', 'maxgrade' => 100, 'completion' => COMPLETION_TRACKING_NONE,
+            'integration_code' => '786068'];
+        $errors = $form->validation($this->validation_payload($payload), []);
+        // The url_blocked event Moodle's curl triggers may report itself through debugging(), depending on the version.
+        $this->resetDebugging();
+
+        $this->assertSame(get_string('error:integration_code_unchecked', 'naas'), $errors['name'] ?? null);
+    }
+
+    /**
      * The CGU checkbox is enforced by a QuickForm "required" rule, not by validation().
      */
     public function test_cgu_agreement_is_a_required_form_rule(): void {

@@ -72,6 +72,7 @@ class get_nugget_preview extends naas_external_base {
 
         self::validate_id_param($params['versionId'], 'versionId');
 
+        self::release_session();
         $config = self::naas_config();
         $naas = static::make_naas_client($config);
 

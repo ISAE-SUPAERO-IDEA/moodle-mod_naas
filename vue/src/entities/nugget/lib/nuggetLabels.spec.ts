@@ -23,7 +23,7 @@
 import { describe, expect, it } from "vitest";
 import { withCatalogueLabels } from "./nuggetLabels";
 import { makeNugget } from "@/test/widgetFixtures";
-import type { CatalogueLabels } from "@/shared/api";
+import type { CatalogueEntities } from "@/shared/api";
 
 const raw = makeNugget({
   authors: ["p1", "p2", "p3"],
@@ -39,7 +39,7 @@ describe("withCatalogueLabels", () => {
         p1: { firstname: "Ada", lastname: "Lovelace", bio: "<p>Math</p>" },
         p2: { firstname: "Alan", lastname: " Turing " },
       },
-      domains: { d1: "Aeronautics", d2: "Space" },
+      domains: { d1: { label: "Aeronautics" }, d2: { label: "Space" } },
     });
     expect(named.authors_data).toEqual([
       {
@@ -61,8 +61,8 @@ describe("withCatalogueLabels", () => {
   it("leaves out the keys the labels do not name", () => {
     const named = withCatalogueLabels(raw, {
       persons: { p1: { firstname: "", lastname: null }, p2: null },
-      domains: { d1: "", d2: 3 },
-    } as unknown as CatalogueLabels);
+      domains: { d1: { label: "" }, d2: 3 },
+    } as unknown as CatalogueEntities);
     expect(named.authors_data).toEqual([]);
     expect(named.domains_data).toEqual([]);
   });
@@ -81,7 +81,7 @@ describe("withCatalogueLabels", () => {
         {
           persons: [],
           domains: [],
-        } as unknown as CatalogueLabels
+        } as unknown as CatalogueEntities
       )
     ).toMatchObject({ authors_data: [], domains_data: [] });
   });

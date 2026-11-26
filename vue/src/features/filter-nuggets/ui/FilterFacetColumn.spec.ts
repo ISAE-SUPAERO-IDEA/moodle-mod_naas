@@ -89,6 +89,7 @@ describe("FilterFacetColumn", () => {
     );
     expect(pill.textContent?.trim()).toBe("Level");
     expect(pill.className).toBe("filter-pill");
+    expect(pill.getAttribute("aria-expanded")).toBe("false");
     expect(el.querySelector(".fa-chevron-down")).not.toBeNull();
     expect(el.querySelector(".filter-pill-count")).toBeNull();
     expect(
@@ -116,6 +117,7 @@ describe("FilterFacetColumn", () => {
     );
     const pill = el.querySelector(".filter-pill") as HTMLElement;
     expect(pill.classList.contains("filter-pill--open")).toBe(true);
+    expect(pill.getAttribute("aria-expanded")).toBe("true");
     expect(pill.classList.contains("filter-pill--active")).toBe(true);
     expect(el.querySelector(".filter-pill-count")?.textContent?.trim()).toBe(
       "2"

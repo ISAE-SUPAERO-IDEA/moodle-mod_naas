@@ -39,7 +39,8 @@ use advanced_testcase;
  */
 final class nugget_open_test extends advanced_testcase {
     /** GET /catalogue/nuggets/n-1 body, with spaces the cache must not keep. */
-    private const BODY = '{ "payload" : {"nugget":{"nugget_id":"n-1","version_id":"v-1"},"labels":{"domains":{"aero":"Aéro"}}}}';
+    private const BODY = '{ "payload" : {"nugget":{"nugget_id":"n-1","version_id":"v-1"},'
+        . '"entities":{"domains":{"aero":{"label":"Aéro"}}}}}';
 
     /**
      * Fresh MUC area for each test.
@@ -88,7 +89,8 @@ final class nugget_open_test extends advanced_testcase {
         $first = nugget_open::catalogue_json('n-1', self::config(), $naas);
         $second = nugget_open::catalogue_json('n-1', self::config(), $naas);
 
-        $compact = '{"payload":{"nugget":{"nugget_id":"n-1","version_id":"v-1"},"labels":{"domains":{"aero":"Aéro"}}}}';
+        $compact = '{"payload":{"nugget":{"nugget_id":"n-1","version_id":"v-1"},'
+            . '"entities":{"domains":{"aero":{"label":"Aéro"}}}}}';
         $this->assertSame($compact, $first);
         $this->assertSame($first, $second);
     }
@@ -142,6 +144,40 @@ final class nugget_open_test extends advanced_testcase {
             $this->assertSame('error:naas_api:unknown', $e->errorcode);
         }
         $this->assertStringContainsString('"v-1"', nugget_open::catalogue_json('n-1', self::config(), $naas));
+    }
+
+    /**
+     * 2xx answers without a Nugget, which must not break the Nugget for a minute.
+     *
+     * @return array
+     */
+    public static function unusable_body_provider(): array {
+        return [
+            'empty' => [''],
+            'HTML' => ['<html><body>Maintenance</body></html>'],
+            'null payload' => ['{"payload":null}'],
+            'null nugget' => ['{"payload":{"nugget":null,"entities":{}}}'],
+            'nugget not an object' => ['{"payload":{"nugget":"n-1"}}'],
+            'payload not an object' => ['{"payload":"n-1"}'],
+            'no payload' => ['{"nugget":{"nugget_id":"n-1"}}'],
+            'list' => ['[1,2]'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unusable_body_provider')]
+    /**
+     * A body without a Nugget is returned but not kept: the next opening asks NaaS again.
+     *
+     * @dataProvider unusable_body_provider
+     * @param string $body
+     */
+    public function test_catalogue_json_body_without_a_nugget_is_not_cached(string $body): void {
+        $naas = $this->createMock(naas_client::class);
+        $naas->expects($this->exactly(2))->method('catalogue_nugget')->willReturn($body);
+
+        $expected = external\naas_external_base::sanitise_json_response($body);
+        $this->assertSame($expected, nugget_open::catalogue_json('n-1', self::config(), $naas));
+        $this->assertSame($expected, nugget_open::catalogue_json('n-1', self::config(), $naas));
     }
 
     /**

@@ -64,10 +64,10 @@ describe("useNuggetView", () => {
           authors_data: undefined,
           domains_data: undefined,
           managing_structures: ["s1"],
-          labels: {
+          entities: {
             structures: { s1: { acronym: "INST" } },
             persons: { a1: { firstname: "Ada", lastname: "" } },
-            domains: { d1: "Aero" },
+            domains: { d1: { label: "Aero" } },
           },
         })
       ),

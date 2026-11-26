@@ -34,11 +34,11 @@ import type { Nugget, SearchOptions, SearchResult } from "@/shared/api";
 
 /** Store the names of an answer and put them on its cards. */
 function named(result: SearchResult): SearchResult {
-  mergeCatalogueLabels(result?.labels);
+  mergeCatalogueLabels(result?.entities);
   const items = Array.isArray(result?.items) ? result.items : [];
   return {
     ...result,
-    items: items.map((item) => withCatalogueLabels(item, result.labels)),
+    items: items.map((item) => withCatalogueLabels(item, result.entities)),
   };
 }
 
@@ -114,8 +114,8 @@ export function useNuggetSearch(opts: { initialLoading?: boolean } = {}) {
   async function getNuggetById(nuggetId: string): Promise<Nugget | null> {
     try {
       const raw = await service.getNugget(nuggetId, config.courseId);
-      mergeCatalogueLabels(raw.labels);
-      return withCatalogueLabels(raw, raw.labels);
+      mergeCatalogueLabels(raw.entities);
+      return withCatalogueLabels(raw, raw.entities);
     } catch (e) {
       error.value = e as Error;
       return null;

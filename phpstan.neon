@@ -13,8 +13,6 @@ parameters:
         - '#^Call to function is_a\(\) with context and .context_module. will always evaluate to false\.$#'
         # HTML_QuickForm methods take a variable number of arguments.
         - '#^Method HTML_QuickForm::(addElement|createElement)\(\) invoked with \d+ parameters, \d+ required\.$#'
-        # The stubs declare cache::make() as returning core_cache classes, not their legacy aliases.
-        - '#expects cache, core_cache\\#'
         # plugin_renderer_base and renderer_base are aliases in the stubs.
         - '#export_for_template\(\) expects renderer_base, \$this\(mod_naas\\output\\renderer\) given\.$#'
         # moodleform_mod::get_course() returns the course record; the stubs say int.

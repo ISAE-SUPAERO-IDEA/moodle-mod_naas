@@ -25,7 +25,7 @@
  */
 -->
 <template>
-  <div class="filter-bar" v-click-outside="closeAll">
+  <div v-click-outside="closeAll" class="filter-bar">
     <div class="filter-bar-header">
       <h3 class="filter-title">
         {{ config.labels.metadata.filters }}

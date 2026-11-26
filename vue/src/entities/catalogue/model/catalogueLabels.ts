@@ -25,8 +25,7 @@
  */
 
 import { reactive, ref } from "vue";
-import { normalizePersonKey, normalizeStructureKey } from "@/shared/lib";
-import type { CatalogueLabels } from "@/shared/api";
+import type { CatalogueEntities } from "@/shared/api";
 
 /** Name and acronym of a structure ("" when NaaS has none). */
 export type StructureName = {
@@ -88,7 +87,7 @@ function mergeFields<T extends Record<string, string>>(
  * entry carries no biography, the same author on a card does.
  */
 export function mergeCatalogueLabels(
-  labels: CatalogueLabels | null | undefined
+  labels: CatalogueEntities | null | undefined
 ): void {
   for (const [id, entry] of entries(labels?.structures)) {
     store.structures[id] = mergeFields(entry, store.structures[id], [
@@ -103,8 +102,8 @@ export function mergeCatalogueLabels(
       "bio",
     ]);
   }
-  for (const [code, label] of entries(labels?.domains)) {
-    const value = text(label);
+  for (const [code, entry] of entries(labels?.domains)) {
+    const value = field(entry, "label");
     if (value) {
       store.domains[code] = value;
     }
@@ -119,14 +118,13 @@ export function catalogueLabelsVersion(): number {
 
 /** Name and acronym of a structure; empty strings when it is unknown. */
 export function structureName(key: string): StructureName {
-  const found =
-    store.structures[key] ?? store.structures[normalizeStructureKey(key)];
+  const found = store.structures[key];
   return { name: found?.name ?? "", acronym: found?.acronym ?? "" };
 }
 
 /** Names of a person, or null when NaaS named no such person. */
 export function personName(key: string): PersonName | null {
-  const found = store.persons[key] ?? store.persons[normalizePersonKey(key)];
+  const found = store.persons[key];
   return found && (found.firstname || found.lastname) ? { ...found } : null;
 }
 

@@ -33,7 +33,11 @@
           >{{ config.labels.error_generic_user_message
           }}<template v-if="error.trim()"> — {{ error }}</template></span
         >
-        <button class="btn btn-sm btn-outline-danger" @click="load">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-danger"
+          @click="load"
+        >
           {{ config.labels.retry }}
         </button>
       </template>
@@ -52,6 +56,7 @@
         <select
           v-if="nugget"
           class="language-select"
+          :aria-label="config.labels.metadata.language"
           :value="language"
           @change="language = ($event.target as HTMLSelectElement).value"
         >
@@ -79,7 +84,7 @@
     <!-- Skeleton while the nugget API call is in flight -->
     <NuggetViewSkeleton v-if="loading" />
 
-    <div class="text-center gallery row" id="nugget-learn">
+    <div id="nugget-learn" class="text-center gallery row">
       <!--
         src starts as the preload URL (no language) so the browser opens the TCP
         connection immediately. It is replaced with the full URL once the nugget
@@ -102,7 +107,7 @@
     <!-- No Nugget to finish while it failed to load. -->
     <div v-if="nugget && !error" class="row">
       <div id="completion-modal-button" class="col text-center">
-        <button class="btn btn-primary" @click="complete">
+        <button type="button" class="btn btn-primary" @click="complete">
           {{ config.labels.complete_nugget }}
         </button>
       </div>

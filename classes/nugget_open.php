@@ -41,7 +41,10 @@ class nugget_open {
     public const CACHE_AREA = 'nugget_open';
 
     /**
-     * GET /catalogue/nuggets/{id} body: payload {nugget, labels}.
+     * GET /catalogue/nuggets/{id} body: payload {nugget, entities}.
+     *
+     * Only a body with a Nugget is kept: any other answer (empty, HTML, no Nugget) is
+     * returned as it is and asked again on the next opening.
      *
      * @param string $nuggetid
      * @param object $config Plugin settings
@@ -56,7 +59,9 @@ class nugget_open {
             return $json;
         }
         $json = external\naas_external_base::sanitise_json_response($naas->catalogue_nugget($nuggetid));
-        $cache->set($key, $json);
+        if (is_object(json_decode($json)->payload->nugget ?? null)) {
+            $cache->set($key, $json);
+        }
         return $json;
     }
 

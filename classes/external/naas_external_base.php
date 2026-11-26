@@ -89,19 +89,31 @@ abstract class naas_external_base extends \core_external\external_api {
 
     /**
      * Turn a GET /catalogue/nuggets/{id} body into the widget's Nugget: the
-     * default version with the `labels` of its producers, authors and domains.
+     * default version with the `entities` (producers, authors, domains) it names.
+     *
+     * Authors appear by name only: the account fields of the Nugget (`owner`,
+     * `last_contributor`, the `creator` of each access licence) never reach the browser.
      *
      * @param string $json
      * @return string JSON object, or the sanitised body when it has no Nugget
      */
-    public static function nugget_with_labels(string $json): string {
+    public static function nugget_with_entities(string $json): string {
         $decoded = json_decode($json, true);
         $payload = is_array($decoded) ? ($decoded['payload'] ?? $decoded) : null;
         if (!is_array($payload) || !is_array($payload['nugget'] ?? null)) {
             return self::sanitise_json_response($json);
         }
         $nugget = $payload['nugget'];
-        $nugget['labels'] = is_array($payload['labels'] ?? null) ? $payload['labels'] : [];
+        unset($nugget['owner'], $nugget['last_contributor']);
+        if (is_array($nugget['access_licences'] ?? null)) {
+            foreach ($nugget['access_licences'] as $index => $licence) {
+                if (is_array($licence)) {
+                    unset($nugget['access_licences'][$index]['creator']);
+                }
+            }
+        }
+        $entities = $payload['entities'] ?? null;
+        $nugget['entities'] = is_array($entities) ? $entities : [];
         return json_encode($nugget, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
@@ -125,15 +137,13 @@ abstract class naas_external_base extends \core_external\external_api {
     }
 
     /**
-     * Reject callers who hold no active enrolment in the course.
+     * Release the session lock before a NaaS call.
      *
-     * @param int $courseid Course the activity belongs to.
-     * @throws \moodle_exception error:not_enrolled when the current user is not actively enrolled.
+     * A web service holds the user's session until it returns: without this, a slow
+     * NaaS answer blocks the user's next requests (images from media.php included).
+     * Call it after the access checks; the service must not write to the session afterwards.
      */
-    protected static function require_active_course_enrolment(int $courseid): void {
-        $coursecontext = \context_course::instance($courseid);
-        if (!is_enrolled($coursecontext, null, '', true)) {
-            throw new \moodle_exception('error:not_enrolled', 'naas');
-        }
+    protected static function release_session(): void {
+        \core\session\manager::write_close();
     }
 }

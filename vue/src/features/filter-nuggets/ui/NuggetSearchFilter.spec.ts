@@ -230,7 +230,7 @@ describe("NuggetSearchFilter", () => {
   });
 
   it("ticks the values of activeFilters and follows their changes", async () => {
-    mergeCatalogueLabels({ domains: { "01.02": "Aerospace" } });
+    mergeCatalogueLabels({ domains: { "01.02": { label: "Aerospace" } } });
     const { el, state, flush } = mountFilter({
       networkAggregations: {
         level: agg(["beginner", 3], ["advanced", 1]),
@@ -254,7 +254,7 @@ describe("NuggetSearchFilter", () => {
   });
 
   it("names domains from the catalogue labels, the domains alias included", () => {
-    mergeCatalogueLabels({ domains: { "01.02": "Aerospace" } });
+    mergeCatalogueLabels({ domains: { "01.02": { label: "Aerospace" } } });
     const { el } = mountFilter({
       networkAggregations: { domains: agg(["01.02", 2], ["09", 1]) },
     });
@@ -324,7 +324,7 @@ describe("NuggetSearchFilter", () => {
       },
     });
     expect(options(column(el, "Field of study"))).toEqual(["… (2)"]);
-    mergeCatalogueLabels({ domains: { "01.02": "Aerospace" } });
+    mergeCatalogueLabels({ domains: { "01.02": { label: "Aerospace" } } });
     await flush();
     expect(options(column(el, "Field of study"))).toEqual(["Aerospace (2)"]);
   });

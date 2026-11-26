@@ -21,11 +21,6 @@
  */
 
 export { debounce } from "./debounce";
-export {
-  isOpaqueEntityKey,
-  isRawEntityLabel,
-  normalizePersonKey,
-  normalizeStructureKey,
-} from "./entityKeys";
+export { isOpaqueEntityKey, isRawEntityLabel } from "./entityKeys";
 export { fillLabel } from "./fillLabel";
 export { formatShortDate } from "./formatDate";

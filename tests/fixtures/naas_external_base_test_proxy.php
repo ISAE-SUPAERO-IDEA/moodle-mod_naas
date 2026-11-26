@@ -58,11 +58,9 @@ final class naas_external_base_test_proxy extends naas_external_base {
     }
 
     /**
-     * Call the active enrolment gate.
-     *
-     * @param int $courseid
+     * Release the session lock.
      */
-    public static function invoke_require_active_course_enrolment(int $courseid): void {
-        self::require_active_course_enrolment($courseid);
+    public static function invoke_release_session(): void {
+        self::release_session();
     }
 }

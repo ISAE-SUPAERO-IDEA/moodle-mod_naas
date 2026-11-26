@@ -339,7 +339,7 @@ final class naas_lti_test extends advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
 
         $client = $this->createMock(\mod_naas\naas_client::class);
-        $client->method('catalogue_nugget')->willReturn(json_encode(['payload' => ['labels' => []]]));
+        $client->method('catalogue_nugget')->willReturn(json_encode(['payload' => ['entities' => []]]));
         $client->method('get_nugget_lti_config')->willReturn((object) [
             'url' => 'https://naas.test/lti', 'key' => 'k', 'secret' => 's',
         ]);
@@ -620,7 +620,7 @@ final class naas_lti_test extends advanced_testcase {
      */
     private static function catalogue_body(object $nugget): string {
         $labels = ['structures' => [], 'persons' => [], 'domains' => []];
-        return json_encode(['payload' => ['nugget' => $nugget, 'labels' => $labels]]);
+        return json_encode(['payload' => ['nugget' => $nugget, 'entities' => $labels]]);
     }
 
     /**

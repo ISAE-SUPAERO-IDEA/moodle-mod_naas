@@ -28,7 +28,7 @@ import {
   resetCatalogueLabels,
   structureName,
 } from "@/entities/catalogue";
-import type { CatalogueLabels, Nugget, SearchResult } from "@/shared/api";
+import type { CatalogueEntities, Nugget, SearchResult } from "@/shared/api";
 
 const card = (id: string, over: Partial<Nugget> = {}): Nugget =>
   ({
@@ -41,10 +41,10 @@ const card = (id: string, over: Partial<Nugget> = {}): Nugget =>
     ...over,
   }) as Nugget;
 
-const labels: CatalogueLabels = {
+const labels: CatalogueEntities = {
   structures: { s1: { name: "Institute", acronym: "INST" } },
   persons: { p1: { firstname: "Ada", lastname: "Lovelace", bio: "Math" } },
-  domains: { d1: "Aeronautics" },
+  domains: { d1: { label: "Aeronautics" } },
 };
 
 const answer = (
@@ -54,7 +54,7 @@ const answer = (
   items: ids.map((id) => card(id)),
   results_count: ids.length,
   aggregations: {},
-  labels,
+  entities: labels,
   ...over,
 });
 
@@ -261,7 +261,7 @@ describe("getNuggetById", () => {
   it("asks NaaS for the Nugget and names its authors and domains", async () => {
     const getNugget = vi
       .fn()
-      .mockResolvedValue({ ...card("n1"), labels } as Nugget);
+      .mockResolvedValue({ ...card("n1"), entities: labels } as Nugget);
     const { getNuggetById } = withProviders({ getNugget }, () =>
       useNuggetSearch()
     );

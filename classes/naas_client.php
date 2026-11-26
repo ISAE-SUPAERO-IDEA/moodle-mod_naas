@@ -105,15 +105,25 @@ class naas_client {
     public function request_raw($protocol, $service, $data = null, $params = null) {
         $url = $this->config->naas_endpoint . $service;
         if ($params != null) {
-            // Remove indices from query params. Moodle sets arg_separator.output to '&amp;': give '&' explicitly.
-            $query = preg_replace('/\%5B\d+\%5D/', '', http_build_query($params, '', '&'));
-            $url .= "?" . $query;
+            $query = self::query_string($params);
+            if ($query !== '') {
+                $url .= "?" . $query;
+            }
         }
 
-        // Log the request and config.
+        $timeout = property_exists($this->config, "naas_timeout") ? $this->config->naas_timeout : 30;
+
+        // Log the request and the connection settings. Never the configuration itself: it holds
+        // the whole site configuration, database and NaaS passwords included.
         if ($this->debug) {
             debugging("NAAS: Connecting to " . $url, DEBUG_DEVELOPER);
-            debugging("NAAS: Configuration: " . var_export($this->config, true), DEBUG_DEVELOPER);
+            debugging("NAAS: Configuration: " . json_encode([
+                'naas_endpoint' => $this->config->naas_endpoint,
+                'naas_username' => $this->config->naas_username ?? null,
+                'naas_structure_id' => $this->config->naas_structure_id ?? null,
+                'naas_timeout' => $timeout,
+                'naas_ssl_noverify' => !empty($this->config->naas_ssl_noverify),
+            ], JSON_UNESCAPED_SLASHES), DEBUG_DEVELOPER);
         }
 
         // Allow the password to be supplied via environment variable so production
@@ -132,14 +142,8 @@ class naas_client {
             'CURLOPT_CONNECTTIMEOUT' => 10, // Connection timeout.
             'CURLOPT_HTTPPROXYTUNNEL' => false,
             'CURLOPT_SSL_VERIFYPEER' => $verifypeer,
+            'CURLOPT_TIMEOUT' => $timeout, // 30 seconds unless configured.
         ];
-
-        if (property_exists($this->config, "naas_timeout")) {
-            $options['CURLOPT_TIMEOUT'] = $this->config->naas_timeout;
-        } else {
-            // Set a default timeout of 30 seconds if not configured.
-            $options['CURLOPT_TIMEOUT'] = 30;
-        }
 
         if (property_exists($this->config, "naas_impersonate")) {
             $headers[] = "X-NaaS-Impersonate:" . $this->config->naas_impersonate;
@@ -267,6 +271,30 @@ class naas_client {
     }
 
     /**
+     * Query string of a request.
+     *
+     * A list (keys 0, 1, ...) becomes the same parameter repeated: producers=a&producers=b.
+     * Each pair is encoded by http_build_query() (spaces as +, booleans as 1/0, null left out),
+     * joined with '&' since Moodle sets arg_separator.output to '&amp;'.
+     *
+     * @param array $params
+     * @return string
+     */
+    private static function query_string(array $params): string {
+        $pairs = [];
+        foreach ($params as $key => $value) {
+            $values = (is_array($value) && $value === array_values($value)) ? $value : [$value];
+            foreach ($values as $item) {
+                $pair = http_build_query([$key => $item], '', '&');
+                if ($pair !== '') {
+                    $pairs[] = $pair;
+                }
+            }
+        }
+        return implode('&', $pairs);
+    }
+
+    /**
      * Send a request
      * @param string $protocol
      * @param string $service
@@ -321,8 +349,8 @@ class naas_client {
 
     /**
      * Retrieve the LTI config of a nugget from the NaaS.
-     * @param int $nuggetid
-     * @param int $structureid
+     * @param string $nuggetid
+     * @param string|null $structureid Institute the launch is for; the configured one when null
      * @return array|mixed
      */
     public function get_nugget_lti_config($nuggetid, $structureid = null) {
@@ -331,7 +359,7 @@ class naas_client {
         }
         $protocol = "GET";
         $params = [ "structure_id" => $structureid ];
-        $service = "/nuggets/" . $nuggetid . "/lti";
+        $service = "/nuggets/" . rawurlencode($nuggetid) . "/lti";
         return $this->request($protocol, $service, null, $params);
     }
 
@@ -343,7 +371,7 @@ class naas_client {
     public function get_nugget_data($nuggetid) {
         $protocol = "GET";
         $params = [ "nugget_id" => $nuggetid ];
-        $service = "/nuggets/" . $nuggetid . "/default_version";
+        $service = "/nuggets/" . rawurlencode($nuggetid) . "/default_version";
         return $this->request($protocol, $service, null, $params);
     }
 
@@ -352,19 +380,58 @@ class naas_client {
      *
      * @param array $params Search options; list values are sent as repeated parameters
      * @return string JSON body of GET /catalogue/search
+     * @throws \moodle_exception error:naas_api:catalogue_unavailable when this NaaS has no catalogue routes
      */
     public function catalogue_search(array $params): string {
-        return $this->request_raw('GET', '/catalogue/search', null, $params);
+        try {
+            return $this->request_raw('GET', '/catalogue/search', null, $params);
+        } catch (\moodle_exception $e) {
+            // A search has no resource to miss: a 404 means this NaaS has no such route.
+            if ($e->errorcode === 'error:naas_api:not_found') {
+                throw self::catalogue_unavailable($e);
+            }
+            throw $e;
+        }
     }
 
     /**
      * Default version of a Nugget and the names it shows, in one NaaS call.
      *
      * @param string $nuggetid
-     * @return string JSON body of GET /catalogue/nuggets/{id}: payload {nugget, labels}
+     * @return string JSON body of GET /catalogue/nuggets/{id}: payload {nugget, entities}
+     * @throws \moodle_exception error:naas_api:not_found (Nugget gone) or error:naas_api:catalogue_unavailable (no such route)
      */
     public function catalogue_nugget(string $nuggetid): string {
-        return $this->request_raw('GET', '/catalogue/nuggets/' . rawurlencode($nuggetid));
+        try {
+            return $this->request_raw('GET', '/catalogue/nuggets/' . rawurlencode($nuggetid));
+        } catch (\moodle_exception $e) {
+            // NaaS answers a missing Nugget with an empty 404, and a missing route with a problem document.
+            if ($e->errorcode === 'error:naas_api:not_found' && self::error_body($e) !== '') {
+                throw self::catalogue_unavailable($e);
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * The error raised when NaaS does not offer the catalogue routes this plugin needs.
+     *
+     * @param \moodle_exception $e The NaaS error, whose debug information is kept
+     * @return \moodle_exception
+     */
+    private static function catalogue_unavailable(\moodle_exception $e): \moodle_exception {
+        return new \moodle_exception('error:naas_api:catalogue_unavailable', 'naas', '', null, $e->debuginfo);
+    }
+
+    /**
+     * Body of the NaaS answer an error carries in its debug information.
+     *
+     * @param \moodle_exception $e
+     * @return string Trimmed body, '' when there is none
+     */
+    private static function error_body(\moodle_exception $e): string {
+        $debug = json_decode((string) $e->debuginfo, true);
+        return is_array($debug) ? trim((string) ($debug['error'] ?? '')) : '';
     }
 
     /**

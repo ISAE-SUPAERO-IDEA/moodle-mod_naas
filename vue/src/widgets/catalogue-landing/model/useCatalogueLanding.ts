@@ -58,7 +58,7 @@ export function useCatalogueLanding(options: CatalogueLandingOptions) {
   let load = 0;
 
   function showLanding(result: SearchResult | null): void {
-    mergeCatalogueLabels(result?.labels);
+    mergeCatalogueLabels(result?.entities);
     facetAggregations.value = result?.aggregations ?? {};
     catalogueResultsCount.value = Number(result?.results_count ?? 0);
     unshown = result;

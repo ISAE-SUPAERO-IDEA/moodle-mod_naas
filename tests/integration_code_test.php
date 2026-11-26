@@ -29,6 +29,7 @@ defined('MOODLE_INTERNAL') || die();
 use advanced_testcase;
 
 require_once(__DIR__ . '/fixtures/testable_naas_client.php');
+require_once(__DIR__ . '/fixtures/routing_naas_client.php');
 
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\integration_code::class)]
 /**
@@ -149,5 +150,56 @@ final class integration_code_test extends advanced_testcase {
         $client->stuberror = false;
         $client->stubjson = json_encode(['error' => ['code' => 404]]);
         $this->assertFalse(integration_code::is_valid_selection('', 'n-4', '926610', $client));
+        $this->assertSame('error:invalid_integration_code', integration_code::selection_error('', 'n-4', '926610', $client));
+    }
+
+    /**
+     * selection_error() accepts what is_valid_selection() accepts, and names the reason of a refusal.
+     */
+    public function test_selection_error_names_a_wrong_code(): void {
+        $this->assertNull(integration_code::selection_error('', 'n-1', ''));
+        set_config('naas_require_integration_code', 1, 'naas');
+        $this->assertNull(integration_code::selection_error('n-1', 'n-1', ''));
+        $client = new testable_naas_client((object) get_config('naas'));
+        $client->stubjson = json_encode(['payload' => ['nugget_id' => 'n-1', 'name' => 'Hello World']]);
+
+        $this->assertNull(integration_code::selection_error('', 'n-1', '786068', $client));
+        $this->assertSame('error:invalid_integration_code', integration_code::selection_error('', 'n-1', '000000', $client));
+    }
+
+    /**
+     * NaaS errors and whether each one judges the code.
+     *
+     * @return array
+     */
+    public static function naas_error_provider(): array {
+        return [
+            'unpublished Nugget' => ['error_nugget_not_found', 'error:invalid_integration_code'],
+            'unknown Nugget' => ['error:naas_api:not_found', 'error:invalid_integration_code'],
+            'invalid Nugget id' => ['error:naas_api:bad_request', 'error:invalid_integration_code'],
+            'unreachable' => ['error:proxy_naas_api:curl', 'error:integration_code_unchecked'],
+            'server error' => ['error:naas_api:unknown', 'error:integration_code_unchecked'],
+            'wrong credentials' => ['error:naas_api:invalid_credentials', 'error:integration_code_unchecked'],
+            'wrong endpoint' => ['error:naas_api:invalid_endpoint', 'error:integration_code_unchecked'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('naas_error_provider')]
+    /**
+     * A code is judged wrong only when NaaS answered; when NaaS could not answer, the teacher is told to save again.
+     *
+     * @dataProvider naas_error_provider
+     * @param string $naaserror
+     * @param string $expected
+     */
+    public function test_selection_error_tells_a_naas_failure_from_a_wrong_code(string $naaserror, string $expected): void {
+        set_config('naas_require_integration_code', 1, 'naas');
+        $client = new routing_naas_client(function () use ($naaserror): string {
+            throw routing_naas_client::naas_error($naaserror);
+        });
+
+        $this->assertSame($expected, integration_code::selection_error('', 'n-5', '926610', $client));
+        $this->assertFalse(integration_code::is_valid_selection('', 'n-5', '926610', $client));
+        $this->assertSame(['/nuggets/n-5/default_version', '/nuggets/n-5/default_version'], $client->services());
     }
 }

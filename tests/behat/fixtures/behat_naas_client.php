@@ -66,17 +66,17 @@ class behat_naas_client extends naas_client {
             return self::payload(['login' => 'behat', 'name' => 'Behat']);
         }
         if ($path === '/catalogue/search') {
-            return self::payload(self::search_with_labels($catalogue, $query));
+            return self::payload(self::search_with_entities($catalogue, $query));
         }
         if (preg_match('#^/catalogue/nuggets/([^/]+)$#', $path, $m)) {
             $nugget = self::find_nugget($catalogue['nuggets'], rawurldecode($m[1]));
-            return self::payload(['nugget' => $nugget, 'labels' => self::labels($catalogue, [$nugget], [])]);
+            return self::payload(['nugget' => $nugget, 'entities' => self::entities($catalogue, [$nugget], [])]);
         }
         if ($path === '/nuggets/search') {
             return self::payload(self::search($catalogue['nuggets'], $query));
         }
         if (preg_match('#^/nuggets/([^/]+)/(default_version|lti)$#', $path, $m)) {
-            $nugget = self::find_nugget($catalogue['nuggets'], $m[1]);
+            $nugget = self::find_nugget($catalogue['nuggets'], rawurldecode($m[1]));
             if ($m[2] === 'lti') {
                 return self::payload(['url' => 'https://naas.behat.test/lti', 'key' => 'behat-key', 'secret' => 'behat-secret']);
             }
@@ -137,22 +137,18 @@ class behat_naas_client extends naas_client {
     }
 
     /**
-     * GET /catalogue/search: the search, only the facets asked for, and the names they show.
+     * GET /catalogue/search: the search, its six facets and the entities they name.
      *
      * @param array $catalogue
-     * @param array $query `aggregation` may be repeated; none means every facet.
+     * @param array $query
      * @return array
      */
-    private static function search_with_labels(array $catalogue, array $query): array {
+    private static function search_with_entities(array $catalogue, array $query): array {
         $result = self::search($catalogue['nuggets'], $query);
-        $wanted = array_filter((array) ($query['aggregation'] ?? []), 'strlen');
-        if ($wanted) {
-            $result['aggregations'] = array_intersect_key($result['aggregations'], array_flip($wanted));
-        }
         $size = max(1, (int) ($query['page_size'] ?? 9));
         $result['page'] = max(0, (int) ($query['page'] ?? 0));
         $result['pages'] = (int) ceil($result['results_count'] / $size);
-        $result['labels'] = self::labels($catalogue, $result['items'], $result['aggregations']);
+        $result['entities'] = self::entities($catalogue, $result['items'], $result['aggregations']);
         return $result;
     }
 
@@ -164,7 +160,7 @@ class behat_naas_client extends naas_client {
      * @param array $aggregations
      * @return array {structures, persons, domains}
      */
-    private static function labels(array $catalogue, array $items, array $aggregations): array {
+    private static function entities(array $catalogue, array $items, array $aggregations): array {
         $ids = ['structures' => [], 'persons' => [], 'domains' => []];
         $fields = [
             'producers' => 'structures',
@@ -203,7 +199,7 @@ class behat_naas_client extends naas_client {
         }
         foreach (array_unique($ids['domains']) as $id) {
             if (isset($catalogue['domains'][$id])) {
-                $labels['domains'][$id] = $catalogue['domains'][$id]['label'];
+                $labels['domains'][$id] = ['label' => $catalogue['domains'][$id]['label']];
             }
         }
         // NaaS sends empty maps as objects.

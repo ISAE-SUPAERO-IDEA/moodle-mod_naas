@@ -31,7 +31,7 @@ import {
   resetCatalogueLabels,
   structureName,
 } from "./catalogueLabels";
-import type { CatalogueLabels } from "@/shared/api";
+import type { CatalogueEntities } from "@/shared/api";
 
 const ISAE = "06d37c13-6ffe-4c4a-a9e3-ac227652f98c";
 
@@ -49,7 +49,7 @@ describe("catalogue labels", () => {
     mergeCatalogueLabels({
       structures: { [ISAE]: { name: " ISAE-SUPAERO ", acronym: "ISAE" } },
       persons: { p1: { firstname: "Ada", lastname: "Lovelace", bio: "Math" } },
-      domains: { d1: "Aeronautics" },
+      domains: { d1: { label: "Aeronautics" } },
     });
     expect(structureName(ISAE)).toEqual({
       name: "ISAE-SUPAERO",
@@ -64,25 +64,16 @@ describe("catalogue labels", () => {
     expect(domainLabel("d1")).toBe("Aeronautics");
   });
 
-  it("finds a producer or an author by a prefixed bucket key", () => {
-    mergeCatalogueLabels({
-      structures: { [ISAE]: { acronym: "ISAE" } },
-      persons: { p1: { lastname: "Lovelace" } },
-    });
-    expect(structureName(`managed_by:structure:${ISAE}`).acronym).toBe("ISAE");
-    expect(personDisplayName("authored_by:person:p1")).toBe("Lovelace");
-  });
-
   it("keeps a known field when a later answer leaves it empty", () => {
     mergeCatalogueLabels({
       structures: { s1: { name: "Institute", acronym: "INST" } },
       persons: { p1: { firstname: "Ada", lastname: "Lovelace", bio: "Math" } },
-      domains: { d1: "Aeronautics" },
+      domains: { d1: { label: "Aeronautics" } },
     });
     mergeCatalogueLabels({
       structures: { s1: { name: null, acronym: "NEW" } },
       persons: { p1: { firstname: "Ada", lastname: "King" } },
-      domains: { d1: "  " },
+      domains: { d1: { label: "  " } },
     });
     expect(structureName("s1")).toEqual({ name: "Institute", acronym: "NEW" });
     expect(personName("p1")).toEqual({
@@ -105,7 +96,7 @@ describe("catalogue labels", () => {
       structures: [],
       persons: { p1: "not an object", p2: null },
       domains: { d1: 12 },
-    } as unknown as CatalogueLabels);
+    } as unknown as CatalogueEntities);
     expect(personName("p1")).toBeNull();
     expect(personName("p2")).toBeNull();
     expect(domainLabel("d1")).toBe("");
@@ -125,7 +116,7 @@ describe("catalogue labels", () => {
     mergeCatalogueLabels({
       structures: { s1: { acronym: "INST" } },
       persons: { p1: { firstname: "Ada" } },
-      domains: { d1: "Aeronautics" },
+      domains: { d1: { label: "Aeronautics" } },
     });
     resetCatalogueLabels();
     expect(structureName("s1").acronym).toBe("");

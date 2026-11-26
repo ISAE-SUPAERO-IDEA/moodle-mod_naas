@@ -31,7 +31,7 @@ require_once(__DIR__ . '/../fixtures/naas_client_stubs.php');
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\view_nugget::class)]
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\external\naas_external_base::class)]
 /**
- * Tests for view_nugget: login, enrolment and capability gates, the stored Nugget id check and the shared answer.
+ * Tests for view_nugget: login and capability gates, the stored Nugget id check and the shared answer.
  *
  * NaaS is never reached: the NaaS client is injected through proxy_using().
  *
@@ -59,11 +59,10 @@ final class view_nugget_test extends \advanced_testcase {
     }
 
     /**
-     * view_nugget must reject users who are not actively enrolled, even if they
-     * hold the capability via a direct role assignment. Core validate_context() runs
-     * require_login first (requireloginerror), before the plugin is_enrolled check.
+     * A user who cannot enter the course is refused, even with the capability from a
+     * direct role assignment: validate_context() runs require_login (requireloginerror).
      */
-    public function test_view_nugget_requires_enrolment(): void {
+    public function test_view_nugget_refuses_a_user_who_cannot_enter_the_course(): void {
         $this->resetAfterTest(true);
 
         $course = $this->getDataGenerator()->create_course();
@@ -80,31 +79,51 @@ final class view_nugget_test extends \advanced_testcase {
 
         try {
             view_nugget::execute($naas->cmid);
-            $this->fail('Expected access exception (enrolment enforced before plugin check)');
+            $this->fail('Expected access exception: the user cannot enter the course');
         } catch (\moodle_exception $e) {
-            // Validate_context() → require_login(..., $preventredirect=true) throws require_login_exception.
-            // Note: (errorcode requireloginerror) before our is_enrolled / error:not_enrolled branch runs.
+            // Validate_context() runs require_login without redirect, which throws require_login_exception.
             $this->assertSame('requireloginerror', $e->errorcode);
         }
     }
 
     /**
-     * A site admin passes require_login and every capability check, so only the
-     * enrolment gate can stop them: removing it must make this test fail.
+     * A site administrator who is not enrolled may view the activity (as on view.php), so gets its Nugget.
      */
-    public function test_view_nugget_rejects_a_non_enrolled_admin(): void {
+    public function test_view_nugget_serves_a_non_enrolled_admin(): void {
         $this->resetAfterTest(true);
 
         $course = $this->getDataGenerator()->create_course();
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
         $this->setAdminUser();
+        $client = $this->routing_client(function (): string {
+            return '{"payload":{"nugget":{"nugget_id":"n-1","name":"Wings"},"entities":{}}}';
+        });
 
-        try {
-            view_nugget::execute($naas->cmid);
-            $this->fail('Expected error:not_enrolled for an admin without enrolment');
-        } catch (\moodle_exception $e) {
-            $this->assertSame('error:not_enrolled', $e->errorcode);
-        }
+        $result = json_decode($this->proxy_using($client)::execute($naas->cmid), true);
+
+        $this->assertSame('Wings', $result['name']);
+        $this->assertSame(['/catalogue/nuggets/' . $naas->nugget_id], $client->services());
+    }
+
+    /**
+     * A guest of a course open to guests may view the activity, so gets its Nugget.
+     */
+    public function test_view_nugget_serves_a_guest_of_a_guest_access_course(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+
+        $course = $this->getDataGenerator()->create_course();
+        $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'guest'], '*', MUST_EXIST);
+        enrol_get_plugin('guest')->update_status($instance, ENROL_INSTANCE_ENABLED);
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+        $this->setGuestUser();
+        $client = $this->routing_client(function (): string {
+            return '{"payload":{"nugget":{"nugget_id":"n-1","name":"Wings"},"entities":{}}}';
+        });
+
+        $result = json_decode($this->proxy_using($client)::execute($naas->cmid), true);
+
+        $this->assertSame('Wings', $result['name']);
     }
 
     /**
@@ -176,6 +195,34 @@ final class view_nugget_test extends \advanced_testcase {
     }
 
     /**
+     * A NaaS without the catalogue routes is reported as such, not as a missing Nugget.
+     */
+    public function test_view_nugget_reports_a_naas_without_the_catalogue(): void {
+        $this->resetAfterTest(true);
+        $course = $this->getDataGenerator()->create_course();
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
+        $this->setUser($user);
+        $debuginfo = json_encode([
+            'code' => 404,
+            'error' => '{"title":"Not Found","status":404,"detail":"No endpoint matches GET /api/catalogue/nuggets/x"}',
+            'is_naas_api' => true,
+        ]);
+
+        $client = $this->routing_client(function () use ($debuginfo): string {
+            throw new \moodle_exception('error:naas_api:not_found', 'naas', '', null, $debuginfo);
+        });
+        try {
+            $this->proxy_using($client)::execute($naas->cmid);
+            $this->fail('A NaaS without the catalogue must be reported');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode);
+            $this->assertSame($debuginfo, $e->debuginfo);
+        }
+    }
+
+    /**
      * A stored nugget_id with path characters is rejected before any NaaS request.
      */
     public function test_view_nugget_rejects_path_in_stored_nugget_id(): void {
@@ -208,7 +255,7 @@ final class view_nugget_test extends \advanced_testcase {
         $client = $this->routing_client(function (string $service): string {
             return json_encode(['payload' => [
                 'nugget' => ['nugget_id' => 'n-1', 'version_id' => 'v-1', 'name' => 'Wings'],
-                'labels' => ['persons' => ['enc' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']]],
+                'entities' => ['persons' => ['enc' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']]],
             ]]);
         });
         $proxy = $this->proxy_using($client);
@@ -219,7 +266,7 @@ final class view_nugget_test extends \advanced_testcase {
             $this->setUser($user);
             $result = json_decode($proxy::execute($naas->cmid), true);
             $this->assertSame('Wings', $result['name']);
-            $this->assertSame('Lovelace', $result['labels']['persons']['enc']['lastname']);
+            $this->assertSame('Lovelace', $result['entities']['persons']['enc']['lastname']);
         }
         $this->assertSame(['/catalogue/nuggets/' . $naas->nugget_id], $client->services());
     }
@@ -239,7 +286,7 @@ final class view_nugget_test extends \advanced_testcase {
             if (substr($service, -4) === '/lti') {
                 return '{"payload":{"url":"https://player.example/lti","key":"k","secret":"s"}}';
             }
-            return '{"payload":{"nugget":{"nugget_id":"n-1","version_id":"v-1"},"labels":{}}}';
+            return '{"payload":{"nugget":{"nugget_id":"n-1","version_id":"v-1"},"entities":{}}}';
         });
 
         $this->proxy_using($client)::execute($naas->cmid);

@@ -24,18 +24,20 @@
 <template>
   <div class="naas-search-bar">
     <div class="search-bar-row">
-      <label class="search-label" id="nugget_search">
+      <label id="nugget_search" class="search-label" for="nugget_search_input">
         {{ config.labels.search }}
       </label>
       <div class="search-input-wrap">
         <div class="search-field">
           <i class="search-field-icon icon fa fa-search" />
           <input
+            id="nugget_search_input"
+            ref="input"
             v-model="query"
-            @input="emit('typing')"
-            @keydown.enter.prevent
             class="search-field-input"
             :placeholder="config.labels.nugget_search_here"
+            @input="emit('typing')"
+            @keydown.enter.prevent
           />
           <button
             v-if="query"
@@ -90,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue";
 import { NuggetSearchFilter } from "@/features/filter-nuggets";
 import { useNaasConfig } from "@/shared/config";
 import type { AggregationResult } from "@/shared/api";
@@ -117,6 +120,12 @@ const emit = defineEmits<{
 }>();
 
 const config = useNaasConfig();
+const input = ref<HTMLInputElement | null>(null);
+
+defineExpose({
+  /** Put the keyboard focus in the search field. */
+  focusInput: () => input.value?.focus(),
+});
 </script>
 
 <style scoped>

@@ -221,15 +221,16 @@ class mod_naas_mod_form extends moodleform_mod {
         if (empty($data['nugget_id']) || $data['nugget_id'] === 'nugget_id') {
             // The name row stays hidden until a Nugget is chosen: the widget shows this error above itself.
             $errors['name'] = get_string('error:nugget_required', 'naas');
-        } else if (
-            !\mod_naas\integration_code::is_valid_selection(
+        } else {
+            $selectionerror = \mod_naas\integration_code::selection_error(
                 (string) ($this->current->nugget_id ?? ''),
                 (string) $data['nugget_id'],
                 (string) ($data['integration_code'] ?? '')
-            )
-        ) {
-            // Shown above the widget, like the error above.
-            $errors['name'] = get_string('error:invalid_integration_code', 'naas');
+            );
+            if ($selectionerror !== null) {
+                // Shown above the widget, like the error above.
+                $errors['name'] = get_string($selectionerror, 'naas');
+            }
         }
 
         if ($data['maxgrade'] <= 0) {

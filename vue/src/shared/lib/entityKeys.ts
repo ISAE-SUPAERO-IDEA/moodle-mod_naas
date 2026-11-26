@@ -16,9 +16,9 @@
 /**
  * Helpers on the keys NaaS uses for structures and persons.
  *
- * Search aggregations identify a producer or an author by a hash, a UUID or a
- * prefixed key such as `managed_by:structure:{id}`. These helpers recognise
- * such keys and strip their prefix.
+ * The catalogue names a producer by its structure id (a UUID or a slug) and an
+ * author by an encrypted email (a hash). These helpers tell such a key from a
+ * name a person can read.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -41,23 +41,5 @@ export function isRawEntityLabel(value: string, originalKey = ""): boolean {
   if (originalKey && text === originalKey) {
     return true;
   }
-  if (/^(?:managed_by|authored_by|designed_by|reviewed_by):/i.test(text)) {
-    return true;
-  }
   return isOpaqueEntityKey(text);
-}
-
-/** Aggregation keys may be `managed_by:structure:{id}` instead of the bare structure id. */
-export function normalizeStructureKey(key: string): string {
-  const text = key.trim();
-  const prefixed = /^(?:managed_by:)?structure:(.+)$/i.exec(text);
-  return (prefixed ? prefixed[1] : text).trim();
-}
-
-/** Author buckets may be `authored_by:person:{hash}` instead of the email hash. */
-export function normalizePersonKey(key: string): string {
-  const text = key.trim();
-  const prefixed =
-    /^(?:authored_by:|designed_by:|reviewed_by:)?person:(.+)$/i.exec(text);
-  return (prefixed ? prefixed[1] : text).trim();
 }

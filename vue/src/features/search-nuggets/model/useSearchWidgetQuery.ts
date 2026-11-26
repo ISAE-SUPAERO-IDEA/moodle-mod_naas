@@ -46,7 +46,12 @@ export interface SearchWidgetQueryOptions {
   nuggets: Ref<Nugget[]>;
   loading: Ref<boolean>;
   loadingMore: Ref<boolean>;
-  /** Landing aggregations: refreshed by unfiltered searches. */
+  /** useNuggetSearch().error: nothing loads by itself while it is shown. */
+  error: Ref<Error | null>;
+  /**
+   * The catalogue landing's facets, as its own load returned them. Only read:
+   * the filter panel shows them until a query brings its own.
+   */
   facetAggregations: Ref<Record<string, AggregationResult>>;
   /** Whether the end of the list is still in reach after a page loaded. */
   sentinelIsNear: () => boolean;
@@ -75,16 +80,37 @@ export interface BrowsePick {
 
 type CatalogueTab = "producers" | "all";
 
+/**
+ * Whether more pages remain after an answer, by NaaS's own count of pages:
+ * its count of results can exceed what it delivers, and Moodle's licence
+ * filter can empty a page in the middle. Null when the answer has no paging.
+ */
+function pagesRemain(result: SearchResult): boolean | null {
+  if (typeof result.page === "number" && typeof result.pages === "number") {
+    return result.page + 1 < result.pages;
+  }
+  return null;
+}
+
 export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
-  const { search, nuggets, loading, loadingMore, facetAggregations } = options;
+  const { search, nuggets, loading, loadingMore, error, facetAggregations } =
+    options;
 
   const typed = ref("");
   const debouncedTyped = ref("");
   const filters = ref<Record<string, string[]>>({});
   const bucketCaptions = ref<Record<string, string>>({});
   const catalogueTab = ref<CatalogueTab>("producers");
+  /** The last page of the current query that arrived. */
   const page = ref(SEARCH_FIRST_PAGE);
   const hasMore = ref(false);
+  /** Facets of the current query's last unfiltered answer; null on the landing. */
+  const queryAggregations = ref<Record<string, AggregationResult> | null>(null);
+
+  /** Bumped by every new query and by every return to the landing. */
+  let queryTicket = 0;
+  /** Whether the last request sent was "load more" (what Retry repeats). */
+  let lastRequestAppended = false;
 
   const activeFilterCount = computed(() =>
     Object.values(filters.value).reduce((sum, arr) => sum + arr.length, 0)
@@ -98,41 +124,92 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
       !typed.value.trim()
   );
 
-  const searchOptions = computed<SearchOptions>(() =>
-    withSearchPage(
+  /**
+   * What the filter panel offers: the facets of the current query, or the
+   * landing's own when the landing shows or no unfiltered answer came yet.
+   */
+  const filterAggregations = computed(() =>
+    showingBrowse.value || queryAggregations.value === null
+      ? facetAggregations.value
+      : queryAggregations.value
+  );
+
+  function optionsFor(pageNumber: number): SearchOptions {
+    return withSearchPage(
       {
         page_size: SEARCH_PAGE_SIZE,
         fulltext: debouncedTyped.value,
         ...filters.value,
       },
-      page.value
-    )
-  );
-
-  /** Take in the answer to the current query: facets of an unfiltered one, paging. */
-  function applyResult(result: SearchResult, append: boolean): void {
-    if (
-      !append &&
-      Object.keys(filters.value).length === 0 &&
-      result.aggregations
-    ) {
-      facetAggregations.value = result.aggregations;
-    }
-    const loaded = append ? nuggets.value.length : (result.items?.length ?? 0);
-    hasMore.value = loaded < result.results_count;
+      pageNumber
+    );
   }
 
-  async function doSearch(append = false): Promise<void> {
-    const result = await search(searchOptions.value, append);
-    if (result) {
-      applyResult(result, append);
+  const searchOptions = computed<SearchOptions>(() => optionsFor(page.value));
+
+  /**
+   * Take in the answer to the current query: its facets when the request was
+   * sent without a facet filter, and whether more pages remain. Returns
+   * whether the next page should follow while the end of the list is in view.
+   */
+  function applyResult(
+    result: SearchResult,
+    sentUnfiltered: boolean,
+    append: boolean,
+    loadedBefore: number
+  ): boolean {
+    if (!append && sentUnfiltered && result.aggregations) {
+      queryAggregations.value = result.aggregations;
     }
+    const paged = pagesRemain(result);
+    if (paged !== null) {
+      hasMore.value = paged;
+      return paged;
+    }
+    const loaded = append ? nuggets.value.length : (result.items?.length ?? 0);
+    // Without paging, a page that brought nothing new ends the list.
+    hasMore.value =
+      loaded < result.results_count && (!append || loaded > loadedBefore);
+    return hasMore.value;
+  }
+
+  /**
+   * Send the current query: its first page, or with append the page after
+   * the last one that arrived. The page number moves on only when the page
+   * arrives. Returns whether the next page should follow.
+   */
+  async function doSearch(append = false): Promise<boolean> {
+    if (!append) {
+      queryTicket += 1;
+    }
+    const ticket = queryTicket;
+    const target = append ? page.value + 1 : SEARCH_FIRST_PAGE;
+    const sentUnfiltered = Object.keys(filters.value).length === 0;
+    const loadedBefore = append ? nuggets.value.length : 0;
+    lastRequestAppended = append;
+    const result = await search(optionsFor(target), append);
+    if (ticket !== queryTicket) {
+      // The teacher went back to the landing, or a newer query was sent.
+      return false;
+    }
+    if (!result) {
+      if (!append) {
+        // A failed new query: its cards are not the previous query's, and
+        // there is nothing to page through.
+        nuggets.value = [];
+        page.value = SEARCH_FIRST_PAGE;
+        hasMore.value = false;
+      }
+      return false;
+    }
+    page.value = target;
+    return applyResult(result, sentUnfiltered, append, loadedBefore);
   }
 
   let loadMoreInFlight = false;
 
   /** Append the next page; keep going while the sentinel stays in view. */
-  async function loadMore(): Promise<void> {
+  async function loadNextPage(): Promise<void> {
     if (
       loadMoreInFlight ||
       !hasMore.value ||
@@ -143,25 +220,54 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
       return;
     }
     loadMoreInFlight = true;
-    const loadedBefore = nuggets.value.length;
-    page.value += 1;
+    let keepGoing: boolean;
     try {
-      await doSearch(true);
+      keepGoing = await doSearch(true);
     } finally {
       loadMoreInFlight = false;
     }
     await nextTick();
-    if (nuggets.value.length > loadedBefore && options.sentinelIsNear()) {
+    if (keepGoing && options.sentinelIsNear()) {
       void loadMore();
     }
   }
 
+  /** The sentinel came near: the next page, unless an error is shown (Retry). */
+  async function loadMore(): Promise<void> {
+    if (error.value) {
+      return;
+    }
+    await loadNextPage();
+  }
+
   /**
-   * Fetch cards only when the grid is what the teacher is looking at. Clearing
-   * the last filter returns to the catalogue landing, which needs no list.
+   * Retry of the search error: a failed "load more" loads that same page
+   * again and appends it; a failed new query runs again from its first page.
+   */
+  function retry(): void {
+    if (lastRequestAppended && !showingBrowse.value) {
+      void loadNextPage();
+      return;
+    }
+    void doSearch();
+  }
+
+  /** Back on the landing: answers still on their way no longer count. */
+  function leaveResults(): void {
+    queryTicket += 1;
+    queryAggregations.value = null;
+    page.value = SEARCH_FIRST_PAGE;
+    hasMore.value = false;
+  }
+
+  /**
+   * Fetch cards, from the first page, only when the grid is what the teacher
+   * is looking at. Clearing the last filter returns to the catalogue landing,
+   * which needs no list.
    */
   function refreshResults(): void {
     if (showingBrowse.value) {
+      leaveResults();
       return;
     }
     void doSearch();
@@ -227,7 +333,9 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
       // The landing already asked NaaS for exactly this page.
       const landing = options.showLandingResult?.();
       if (landing) {
-        applyResult(landing, false);
+        queryTicket += 1;
+        lastRequestAppended = false;
+        applyResult(landing, true, false, 0);
         return;
       }
     } else {
@@ -244,7 +352,7 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     debouncedTyped.value = "";
     filters.value = {};
     bucketCaptions.value = {};
-    page.value = SEARCH_FIRST_PAGE;
+    leaveResults();
   }
 
   return {
@@ -253,10 +361,12 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     bucketCaptions,
     activeFilterCount,
     showingBrowse,
+    filterAggregations,
     searchOptions,
     hasMore,
     doSearch,
     loadMore,
+    retry,
     refreshResults,
     onClearSearch,
     onInput,

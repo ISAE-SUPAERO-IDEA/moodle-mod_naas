@@ -480,6 +480,40 @@ describe("NuggetSearchWidget", () => {
     expect(m.el.querySelectorAll("ul.nugget-grid > li")).toHaveLength(1);
   });
 
+  it("does not submit the Moodle form it sits in when a Retry button is clicked", async () => {
+    const service = makeService({
+      searchNuggets: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("Could not resolve host"))
+        .mockResolvedValueOnce(makeSearchResult([]))
+        .mockRejectedValueOnce(new Error("NaaS timeout"))
+        .mockResolvedValue(makeSearchResult([aircraft])),
+    });
+    const m = await mountWidget(service);
+    // The widget is an html element of the activity form (mod_form.php).
+    const form = document.createElement("form");
+    const submitted = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener("submit", submitted);
+    document.body.appendChild(form);
+    form.appendChild(m.el);
+    try {
+      // Retry of the catalogue landing.
+      buttonByText(m.el.querySelector(".naas-error-banner")!, "Retry").click();
+      await m.flush();
+      // Retry of a search.
+      m.el.querySelector<HTMLButtonElement>(".stub-level-filter")!.click();
+      await m.flush();
+      buttonByText(m.el.querySelector(".naas-error-banner")!, "Retry").click();
+      await m.flush();
+
+      expect(submitted).not.toHaveBeenCalled();
+      expect(m.el.querySelector(".naas-error-banner")).toBeNull();
+    } finally {
+      document.body.appendChild(m.el);
+      form.remove();
+    }
+  });
+
   it("says why the landing is empty when NaaS cannot be reached, and retries", async () => {
     const service = makeService({
       searchNuggets: vi
@@ -609,7 +643,7 @@ describe("NuggetSearchWidget", () => {
           aggregations: {
             producers: { buckets: [{ key: "isae-supaero", docCount: 3 }] },
           },
-          labels: {
+          entities: {
             structures: {
               "isae-supaero": { acronym: "ISAE", name: "ISAE-SUPAERO" },
             },
@@ -647,6 +681,148 @@ describe("NuggetSearchWidget", () => {
     expect(service.searchNuggets).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps the whole catalogue on the landing after a text search", async () => {
+    vi.useFakeTimers();
+    const landing = makeSearchResult([aircraft], {
+      results_count: 6,
+      aggregations: {
+        producers: {
+          buckets: [
+            { key: "isae", docCount: 4 },
+            { key: "onera", docCount: 2 },
+          ],
+        },
+      },
+      entities: {
+        structures: {
+          isae: { acronym: "ISAE", name: "ISAE-SUPAERO" },
+          onera: { acronym: "ONERA", name: "ONERA" },
+        },
+      },
+    });
+    const quantum = makeSearchResult([aircraft], {
+      results_count: 1,
+      aggregations: { producers: { buckets: [{ key: "isae", docCount: 1 }] } },
+    });
+    const service = makeService({
+      searchNuggets: searchReturning(landing, quantum),
+    });
+    mounted = mountComponent(
+      NuggetSearchWidget,
+      {},
+      providers(makeConfig(), service)
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    const producerCards = () =>
+      mounted!.el.querySelectorAll(".browse-card--producer").length;
+    expect(producerCards()).toBe(2);
+    const input = mounted.el.querySelector<HTMLInputElement>(
+      ".search-field-input"
+    )!;
+    input.value = "quantum";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(700);
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
+
+    mounted.el.querySelector<HTMLButtonElement>(".browse-back-btn")!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(producerCards()).toBe(2);
+    expect(
+      mounted.el.querySelector(".browse-card--all")?.textContent
+    ).toContain("6 Nuggets");
+  });
+
+  it("shows the query again from its first page after Replace, focus in the search field", async () => {
+    const service = makeService({
+      searchNuggets: searchReturning(
+        makeSearchResult([aircraft], { results_count: 3, page: 0, pages: 3 }),
+        makeSearchResult([orbital], { results_count: 3, page: 1, pages: 3 }),
+        makeSearchResult([composites], { results_count: 3, page: 2, pages: 3 }),
+        makeSearchResult([aircraft], { results_count: 3, page: 0, pages: 3 })
+      ),
+    });
+    const m = await mountWidget(service);
+    await openAllNuggets(m);
+    // The end of the list stays in view: the pages follow one another.
+    observers[observers.length - 1].callback([{ isIntersecting: true }]);
+    await m.flush();
+    await m.flush();
+    await m.flush();
+    expect(m.el.querySelectorAll("ul.nugget-grid > li")).toHaveLength(3);
+    expect(m.el.querySelector(".load-more-sentinel")).toBeNull();
+
+    buttonByText(card(m.el, "Composite materials"), "Select").click();
+    await m.flush();
+    m.el.querySelector<HTMLButtonElement>(".nugget-clear-btn")!.click();
+    await m.flush();
+    expect(service.searchNuggets).toHaveBeenCalledTimes(4);
+    expect(service.searchNuggets.mock.lastCall?.[0]).toEqual({
+      page_size: 9,
+      fulltext: "",
+    });
+    expect(
+      Array.from(m.el.querySelectorAll("ul.nugget-grid .nugget-post")).map(
+        (post) => post.getAttribute("aria-label")
+      )
+    ).toEqual(["Aircraft design basics"]);
+    expect(document.activeElement).toBe(
+      m.el.querySelector(".search-field-input")
+    );
+  });
+
+  it("waits for Retry after a failed page, then loads that same page", async () => {
+    const service = makeService({
+      searchNuggets: vi
+        .fn()
+        .mockResolvedValueOnce(
+          makeSearchResult([aircraft], { results_count: 3, page: 0, pages: 3 })
+        )
+        .mockRejectedValueOnce(new Error("NaaS timeout"))
+        .mockResolvedValueOnce(
+          makeSearchResult([orbital], { results_count: 3, page: 1, pages: 3 })
+        )
+        .mockResolvedValue(
+          makeSearchResult([composites], {
+            results_count: 3,
+            page: 2,
+            pages: 3,
+          })
+        ),
+    });
+    const m = await mountWidget(service);
+    await openAllNuggets(m);
+    observers[observers.length - 1].callback([{ isIntersecting: true }]);
+    await m.flush();
+    expect(m.el.querySelector(".naas-error-banner")?.textContent).toContain(
+      "NaaS timeout"
+    );
+    expect(m.el.querySelectorAll("ul.nugget-grid > li")).toHaveLength(1);
+
+    // The sentinel comes back into view: no request while the error shows.
+    observers[observers.length - 1].callback([{ isIntersecting: true }]);
+    await m.flush();
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
+
+    buttonByText(m.el.querySelector(".naas-error-banner")!, "Retry").click();
+    await m.flush();
+    await m.flush();
+    expect(service.searchNuggets.mock.calls[2][0]).toEqual({
+      page_size: 9,
+      fulltext: "",
+      page: 1,
+    });
+    expect(m.el.querySelector(".naas-error-banner")).toBeNull();
+    expect(
+      Array.from(m.el.querySelectorAll("ul.nugget-grid .nugget-post")).map(
+        (post) => post.getAttribute("aria-label")
+      )
+    ).toEqual([
+      "Aircraft design basics",
+      "Orbital mechanics in five minutes",
+      "Composite materials",
+    ]);
+  });
+
   it("shows producer skeletons until the landing answers", async () => {
     let answer: (value: unknown) => void = () => {};
     const service = makeService({
@@ -663,7 +839,9 @@ describe("NuggetSearchWidget", () => {
         aggregations: {
           producers: { buckets: [{ key: "isae-supaero", docCount: 25 }] },
         },
-        labels: { structures: { "isae-supaero": { acronym: "ISAE" } } },
+        entities: {
+          structures: { "isae-supaero": { acronym: "ISAE" } },
+        },
       })
     );
     await flush();

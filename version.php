@@ -24,7 +24,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version        = 2026111900;                  // The current module version (Date: YYYYMMDDXX).
+$plugin->version        = 2026112500;                  // The current module version (Date: YYYYMMDDXX).
 $plugin->release        = "3.2.0";                     // Live NaaS catalogue: no catalogue cache in Moodle.
 $plugin->requires       = 2022112800;                  // Moodle 4.1, the oldest version the CI tests.
 $plugin->supported      = [401, 500];                  // Moodle 4.1 to 5.0, tested by the CI.

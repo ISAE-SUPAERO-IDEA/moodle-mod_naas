@@ -71,8 +71,7 @@ class naas_lti {
             $nuggetconfig = nugget_open::lti((string) $naasinstance->nugget_id, $config, $client);
             if (
                 $language != ""
-                && isset($nuggetdata)
-                && is_object($nuggetdata)
+                && $nuggetdata !== null
                 && property_exists($nuggetdata, 'multilanguages')
             ) {
                 $matchingnugget = null;

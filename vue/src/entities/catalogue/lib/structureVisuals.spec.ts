@@ -41,19 +41,6 @@ describe("structureVisuals", () => {
     });
   });
 
-  it("strips a relationship prefix from the key for the images", () => {
-    expect(
-      structureVisuals(
-        `managed_by:structure:${KEY}`,
-        { name: "", acronym: "ISAE" },
-        media
-      )
-    ).toMatchObject({
-      name: "ISAE",
-      logoUrl: `${MEDIA}?course=7&structure=${KEY}&variant=thumbnail&w=480`,
-    });
-  });
-
   it("does not treat a hash or UUID as the producer title", () => {
     expect(structureVisuals(KEY, { name: "", acronym: "" })).toEqual({
       name: "",

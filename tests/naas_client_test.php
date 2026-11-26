@@ -210,6 +210,21 @@ final class naas_client_test extends advanced_testcase {
     }
 
     /**
+     * The Nugget id stays inside its path segment on the two Nugget routes.
+     */
+    public function test_nugget_routes_encode_the_id(): void {
+        $client = $this->make_client();
+        $client->stubjson = '{"payload": null}';
+
+        $client->get_nugget_lti_config('a b/c?d');
+        $this->assertSame('/nuggets/a%20b%2Fc%3Fd/lti', $client->captured['service']);
+
+        $client->get_nugget_data('a b/c?d');
+        $this->assertSame('/nuggets/a%20b%2Fc%3Fd/default_version', $client->captured['service']);
+        $this->assertSame('a b/c?d', $client->captured['params']['nugget_id']);
+    }
+
+    /**
      * get_nugget_lti_config() uses an explicit structure_id when provided.
      */
     public function test_get_nugget_lti_config_uses_explicit_structure_id(): void {
@@ -296,13 +311,15 @@ final class naas_client_test extends advanced_testcase {
     }
 
     /**
-     * With naas_debug enabled, request_raw must log URL and config before calling curl.
+     * With naas_debug enabled, request_raw must log the URL and the connection settings, never a password.
      */
     public function test_request_raw_with_debug_logs_url_and_configuration(): void {
         $this->resetDebugging();
 
         $config = $this->base_config();
         $config->naas_debug = true;
+        // The configuration the services pass holds the whole site configuration.
+        $config->dbpass = 'database-secret';
 
         $mockcurl = $this->createMock(\curl::class);
         $mockcurl->expects($this->once())->method('setopt');
@@ -323,11 +340,22 @@ final class naas_client_test extends advanced_testcase {
         $this->assertStringStartsWith('NAAS: Connecting to ', $debugging[0]->message);
         $this->assertStringContainsString('/instrumented', $debugging[0]->message);
         $this->assertStringStartsWith('NAAS: Configuration: ', $debugging[1]->message);
-        $this->assertStringContainsString('naas_endpoint', $debugging[1]->message);
+        $this->assertSame(
+            [
+                'naas_endpoint' => 'https://Naas.example.com/api',
+                'naas_username' => 'testuser',
+                'naas_structure_id' => 'default-structure',
+                'naas_timeout' => 30,
+                'naas_ssl_noverify' => false,
+            ],
+            json_decode(substr($debugging[1]->message, strlen('NAAS: Configuration: ')), true)
+        );
         $this->assertSame('NAAS: About to make request.', $debugging[2]->message);
         $this->assertSame('NAAS: Request completed.', $debugging[3]->message);
         foreach ($debugging as $entry) {
             $this->assertSame(DEBUG_DEVELOPER, $entry->level);
+            $this->assertStringNotContainsString('testpass', $entry->message);
+            $this->assertStringNotContainsString('database-secret', $entry->message);
         }
     }
 
@@ -491,13 +519,13 @@ final class naas_client_test extends advanced_testcase {
                 'is_default_version' => 'true',
                 'page_size' => 6,
                 'producers' => ['isae', 'onera'],
-                'aggregation' => ['producers', 'authors'],
+                'language' => ['fr', 'en'],
             ]);
         }, '{"payload":{"items":[]}}');
 
         $this->assertSame(
             'https://Naas.example.com/api/catalogue/search?fulltext=flight+mechanics&is_default_version=true&page_size=6'
-                . '&producers=isae&producers=onera&aggregation=producers&aggregation=authors',
+                . '&producers=isae&producers=onera&language=fr&language=en',
             $url
         );
     }
@@ -540,7 +568,7 @@ final class naas_client_test extends advanced_testcase {
      * catalogue_nugget() sends GET /catalogue/nuggets/{id}, with no query string, and returns the raw body.
      */
     public function test_catalogue_nugget_sends_the_nugget_id_in_the_path(): void {
-        $body = '{"payload":{"nugget":{"nugget_id":"n-1"},"labels":{}}}';
+        $body = '{"payload":{"nugget":{"nugget_id":"n-1"},"entities":{}}}';
         $url = $this->url_requested_by(function (naas_client $client) use ($body) {
             $this->assertSame($body, $client->catalogue_nugget('n-1'));
         }, $body);
@@ -575,12 +603,10 @@ final class naas_client_test extends advanced_testcase {
         $config = $this->base_config();
 
         $mockcurl = $this->createMock(\curl::class);
-        // Http_build_query(['tags' => ['a', 'b']]) usually produces tags%5B0%5D=a&tags%5B1%5D=b.
-        // Request_raw should change it to tags%5B%5D=a&tags%5B%5D=b.
         $mockcurl->expects($this->once())->method('get')->with($this->callback(function ($url) {
             // PHPUnit may XML-escape "&" as "&amp;" in failure output; normalise for assertions.
             $url = html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            // Http_build_query gives tags%5B0%5D=a&…; preg_replace strips the numeric indices → tags=a&tags=b.
+            // A list becomes the same parameter repeated: tags=a&tags=b.
             return strpos($url, 'tags=a') !== false && strpos($url, 'tags=b') !== false;
         }))->willReturn('{}');
         $mockcurl->method('get_info')->willReturn(['http_code' => 200]);
@@ -590,6 +616,40 @@ final class naas_client_test extends advanced_testcase {
             return $mockcurl;
         });
         $client->request_raw('GET', '/test', null, ['tags' => ['a', 'b']]);
+    }
+
+    /**
+     * Square brackets in a value reach NaaS: only list keys become repeated parameters.
+     */
+    public function test_request_raw_keeps_brackets_in_values(): void {
+        $url = $this->url_requested_by(function (naas_client $client) {
+            return $client->request_raw('GET', '/test', null, [
+                'fulltext' => 'ISO [9001] & co',
+                'tags' => ['[1]', 'b c'],
+                'empty' => [],
+                'missing' => null,
+                'on' => true,
+                'off' => false,
+                'range' => ['min' => 1, 'max' => '[2]'],
+            ]);
+        }, '{}');
+
+        $this->assertSame(
+            'https://Naas.example.com/api/test?fulltext=ISO+%5B9001%5D+%26+co&tags=%5B1%5D&tags=b+c&on=1&off=0'
+                . '&range%5Bmin%5D=1&range%5Bmax%5D=%5B2%5D',
+            $url
+        );
+    }
+
+    /**
+     * Parameters that are all left out add no query string.
+     */
+    public function test_request_raw_without_any_value_adds_no_query_string(): void {
+        $url = $this->url_requested_by(function (naas_client $client) {
+            return $client->request_raw('GET', '/test', null, ['missing' => null, 'empty' => []]);
+        }, '{}');
+
+        $this->assertSame('https://Naas.example.com/api/test', $url);
     }
 
     /**

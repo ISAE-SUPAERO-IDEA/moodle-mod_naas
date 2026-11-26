@@ -25,7 +25,7 @@
 namespace mod_naas\external;
 
 /**
- * Get the Nugget of an activity for a learner enrolled in its course.
+ * Get the Nugget of an activity for a user who may view it.
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
@@ -70,26 +70,26 @@ class view_nugget extends naas_external_base {
         self::validate_context($context);
         require_capability('mod/naas:view', $context);
 
-        // Get course module and instance.
+        // Get course module and instance. No enrolment check, as on view.php: a manager, a site
+        // administrator or a guest who may view the activity sees its Nugget too.
         $cm = get_coursemodule_from_id('naas', $params['cmId'], 0, false, MUST_EXIST);
-
-        // Verify the calling user is actually enrolled in the module's course.
-        self::require_active_course_enrolment((int) $cm->course);
 
         $naasinstance = $DB->get_record('naas', ['id' => $cm->instance], '*', MUST_EXIST);
         // The stored id comes from the activity form (PARAM_TEXT), so check it before it reaches the URL path.
         self::validate_id_param((string) $naasinstance->nugget_id, 'nugget_id');
 
+        self::release_session();
         $config = self::naas_config();
         $naas = static::make_naas_client($config);
         try {
             // Shared for a minute: a class opening the activity together costs one NaaS call.
-            return self::nugget_with_labels(
+            return self::nugget_with_entities(
                 \mod_naas\nugget_open::catalogue_json((string) $naasinstance->nugget_id, $config, $naas)
             );
         } catch (\moodle_exception $e) {
             // NaaS answers 404 (empty body) when the Nugget was unpublished or deleted:
-            // tell the learner that, not a generic "resource not found".
+            // tell the learner that, not a generic "resource not found". A NaaS without
+            // the catalogue routes (error:naas_api:catalogue_unavailable) is passed on as is.
             if ($e->errorcode === 'error:naas_api:not_found') {
                 throw new \moodle_exception('error_nugget_not_found', 'naas', '', null, $e->debuginfo);
             }

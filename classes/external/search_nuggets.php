@@ -25,7 +25,7 @@
 namespace mod_naas\external;
 
 /**
- * Search the NaaS catalogue, answering from the search cache when it can.
+ * Search the NaaS catalogue live: one GET /catalogue/search per call.
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
@@ -33,8 +33,11 @@ namespace mod_naas\external;
  * @author Bruno Ilponse
  */
 class search_nuggets extends naas_external_base {
-    /** Facets the search widget shows; NaaS drops the others from the answer. */
-    public const AGGREGATIONS = ['related_domains', 'level', 'language', 'producers', 'authors', 'type'];
+    /** Cards per page when the widget asks for none. */
+    public const DEFAULT_PAGE_SIZE = 6;
+
+    /** Most cards per page: NaaS answers page_size=0 with the whole catalogue. */
+    public const MAX_PAGE_SIZE = 50;
 
     /**
      * Search nuggets parameters description.
@@ -110,8 +113,8 @@ class search_nuggets extends naas_external_base {
     /**
      * Search nuggets method.
      *
-     * One NaaS call returns the page of cards, the facets and the names of the
-     * producers, authors and domains they show (GET /catalogue/search).
+     * One NaaS call returns the page of cards, the six facets of the catalogue and
+     * the producers, authors and domains they name (GET /catalogue/search).
      *
      * @param int $courseid
      * @param array $searchoptions
@@ -130,12 +133,11 @@ class search_nuggets extends naas_external_base {
         $config = self::naas_config();
         $options = $params['searchOptions'];
         $options['is_default_version'] = 'true';
-        if (!isset($options['page_size'])) {
-            $options['page_size'] = 6;
-        }
+        $pagesize = (int) ($options['page_size'] ?? 0);
+        $options['page_size'] = $pagesize < 1 ? self::DEFAULT_PAGE_SIZE : min($pagesize, self::MAX_PAGE_SIZE);
         $options = \mod_naas\catalogue_filters::apply($options, $config);
-        $options['aggregation'] = self::AGGREGATIONS;
 
+        self::release_session();
         $naas = static::make_naas_client($config);
         return \mod_naas\catalogue_filters::constrain_search_json(
             self::sanitise_json_response($naas->catalogue_search($options)),

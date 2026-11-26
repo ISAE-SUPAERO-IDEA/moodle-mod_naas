@@ -21,8 +21,9 @@
  */
 
 import type {
-  CatalogueLabels,
+  CatalogueEntities,
   Domain,
+  DomainLabel,
   Nugget,
   Person,
   PersonLabel,
@@ -40,7 +41,7 @@ function entry<T>(map: Record<string, T> | undefined, key: string): T | null {
   return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
 }
 
-function person(key: string, labels: CatalogueLabels): Person | null {
+function person(key: string, labels: CatalogueEntities): Person | null {
   const found = entry<PersonLabel>(labels.persons, key);
   if (!found || typeof found !== "object") {
     return null;
@@ -53,8 +54,9 @@ function person(key: string, labels: CatalogueLabels): Person | null {
   return { email: key, firstname, lastname, bio: text(found.bio) };
 }
 
-function domain(key: string, labels: CatalogueLabels): Domain | null {
-  const label = text(entry<string>(labels.domains, key));
+function domain(key: string, labels: CatalogueEntities): Domain | null {
+  const found = entry<DomainLabel>(labels.domains, key);
+  const label = found && typeof found === "object" ? text(found.label) : "";
   return label ? { id: key, label } : null;
 }
 
@@ -70,7 +72,7 @@ function domain(key: string, labels: CatalogueLabels): Domain | null {
  */
 export function withCatalogueLabels(
   nugget: Nugget,
-  labels: CatalogueLabels | null | undefined
+  labels: CatalogueEntities | null | undefined
 ): Nugget {
   const known = labels ?? {};
   return {

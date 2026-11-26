@@ -32,6 +32,7 @@
         'filter-pill--active': active,
         'filter-pill--open': aggregation.visible,
       }"
+      :aria-expanded="aggregation.visible"
       @click="emit('toggle')"
     >
       {{ config.labels.metadata[aggregation.name] ?? aggregation.name }}

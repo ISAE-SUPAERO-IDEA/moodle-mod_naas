@@ -45,17 +45,19 @@ final class naas_external_base_test extends \advanced_testcase {
     /**
      * The Nugget comes out of the payload wrapper with the labels added to it.
      */
-    public function test_nugget_with_labels_unwraps_the_payload(): void {
+    public function test_nugget_with_entities_unwraps_the_payload(): void {
         $labels = [
             'structures' => ['isae' => ['name' => 'ISAE-SUPAERO', 'acronym' => 'ISAE']],
             'persons' => ['enc-1' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']],
-            'domains' => ['aero' => 'Aéronautique'],
+            'domains' => ['aero' => ['label' => 'Aéronautique']],
         ];
-        $json = json_encode(['payload' => ['nugget' => ['nugget_id' => 'n-1', 'url' => 'https://x/y'], 'labels' => $labels]]);
+        $json = json_encode([
+            'payload' => ['nugget' => ['nugget_id' => 'n-1', 'url' => 'https://x/y'], 'entities' => $labels],
+        ]);
 
-        $out = naas_external_base::nugget_with_labels($json);
+        $out = naas_external_base::nugget_with_entities($json);
 
-        $this->assertSame(['nugget_id' => 'n-1', 'url' => 'https://x/y', 'labels' => $labels], json_decode($out, true));
+        $this->assertSame(['nugget_id' => 'n-1', 'url' => 'https://x/y', 'entities' => $labels], json_decode($out, true));
         $this->assertStringContainsString('"https://x/y"', $out);
         $this->assertStringContainsString('Aéronautique', $out);
     }
@@ -63,58 +65,71 @@ final class naas_external_base_test extends \advanced_testcase {
     /**
      * A body without the payload wrapper is read the same way; missing labels become an empty list.
      */
-    public function test_nugget_with_labels_reads_an_unwrapped_body(): void {
-        $out = naas_external_base::nugget_with_labels('{"nugget":{"nugget_id":"n-2"},"labels":"none"}');
-        $this->assertSame(['nugget_id' => 'n-2', 'labels' => []], json_decode($out, true));
+    public function test_nugget_with_entities_reads_an_unwrapped_body(): void {
+        $out = naas_external_base::nugget_with_entities('{"nugget":{"nugget_id":"n-2"},"entities":"none"}');
+        $this->assertSame(['nugget_id' => 'n-2', 'entities' => []], json_decode($out, true));
 
-        $out = naas_external_base::nugget_with_labels('{"payload":{"nugget":{"nugget_id":"n-3"}}}');
-        $this->assertSame(['nugget_id' => 'n-3', 'labels' => []], json_decode($out, true));
+        $out = naas_external_base::nugget_with_entities('{"payload":{"nugget":{"nugget_id":"n-3"}}}');
+        $this->assertSame(['nugget_id' => 'n-3', 'entities' => []], json_decode($out, true));
     }
 
     /**
      * Without a Nugget the body is only sanitised, so the caller sees NaaS's own answer.
      */
-    public function test_nugget_with_labels_passes_a_body_without_nugget_through(): void {
-        $this->assertSame('{"error":"gone"}', naas_external_base::nugget_with_labels(' {"error" : "gone"} '));
-        $this->assertSame('{"payload":{"nugget":null}}', naas_external_base::nugget_with_labels('{"payload":{"nugget":null}}'));
-        $this->assertSame('not-json', naas_external_base::nugget_with_labels('not-json'));
-        $this->assertSame('"text"', naas_external_base::nugget_with_labels('"text"'));
-    }
-
-    // Active enrolment gate (used by view_nugget).
-
-    /**
-     * An enrolled user passes the active enrolment gate.
-     */
-    public function test_require_active_course_enrolment_passes_when_enrolled(): void {
-        $this->resetAfterTest(true);
-
-        $course = $this->getDataGenerator()->create_course();
-        $user   = $this->getDataGenerator()->create_user();
-        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
-        $this->setUser($user);
-
-        // The gate returns nothing and throws on refusal: getting past it is the check.
-        $this->expectNotToPerformAssertions();
-        naas_external_base_test_proxy::invoke_require_active_course_enrolment((int) $course->id);
+    public function test_nugget_with_entities_passes_a_body_without_nugget_through(): void {
+        $this->assertSame('{"error":"gone"}', naas_external_base::nugget_with_entities(' {"error" : "gone"} '));
+        $nonugget = '{"payload":{"nugget":null}}';
+        $this->assertSame($nonugget, naas_external_base::nugget_with_entities($nonugget));
+        $this->assertSame('not-json', naas_external_base::nugget_with_entities('not-json'));
+        $this->assertSame('"text"', naas_external_base::nugget_with_entities('"text"'));
     }
 
     /**
-     * A user who is not actively enrolled is rejected.
+     * The account fields of the Nugget never reach the browser: authors appear by name only.
      */
-    public function test_require_active_course_enrolment_throws_when_not_actively_enrolled(): void {
-        $this->resetAfterTest(true);
+    public function test_nugget_with_entities_drops_the_account_fields(): void {
+        $json = json_encode(['payload' => [
+            'nugget' => [
+                'nugget_id' => 'n-4',
+                'owner' => 'owner@example.org',
+                'last_contributor' => 'contributor@example.org',
+                'authors' => ['enc-1'],
+                'access_licences' => [
+                    ['structure_id' => 'isae', 'rights' => ['co'], 'creator' => 'creator@example.org'],
+                    ['structure_id' => 'onera', 'rights' => ['nc']],
+                    'not-a-licence',
+                ],
+            ],
+            'entities' => [],
+        ]]);
 
-        $course = $this->getDataGenerator()->create_course();
-        $user   = $this->getDataGenerator()->create_user();
-        $this->setUser($user);
+        $out = naas_external_base::nugget_with_entities($json);
 
-        try {
-            naas_external_base_test_proxy::invoke_require_active_course_enrolment((int) $course->id);
-            $this->fail('Expected moodle_exception with error:not_enrolled');
-        } catch (\moodle_exception $e) {
-            $this->assertSame('error:not_enrolled', $e->errorcode);
-        }
+        $this->assertSame([
+            'nugget_id' => 'n-4',
+            'authors' => ['enc-1'],
+            'access_licences' => [
+                ['structure_id' => 'isae', 'rights' => ['co']],
+                ['structure_id' => 'onera', 'rights' => ['nc']],
+                'not-a-licence',
+            ],
+            'entities' => [],
+        ], json_decode($out, true));
+        $this->assertStringNotContainsString('@example.org', $out);
+
+        $out = naas_external_base::nugget_with_entities('{"nugget":{"nugget_id":"n-5","access_licences":"none"}}');
+        $this->assertSame(['nugget_id' => 'n-5', 'access_licences' => 'none', 'entities' => []], json_decode($out, true));
+    }
+
+    // Session lock.
+
+    /**
+     * Releasing the session before a NaaS call leaves no session open, and may be done twice.
+     */
+    public function test_release_session_closes_the_session(): void {
+        naas_external_base_test_proxy::invoke_release_session();
+        naas_external_base_test_proxy::invoke_release_session();
+        $this->assertNotSame(PHP_SESSION_ACTIVE, session_status());
     }
 
     // JSON sanitiser.

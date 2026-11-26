@@ -24,7 +24,7 @@
  */
 
 import type { MediaRouter } from "@/shared/api";
-import { isOpaqueEntityKey, normalizeStructureKey } from "@/shared/lib";
+import { isOpaqueEntityKey } from "@/shared/lib";
 import type { StructureName } from "../model/catalogueLabels";
 
 export interface StructureVisuals {
@@ -58,16 +58,15 @@ export function structureVisuals(
   names: StructureName,
   media?: MediaRouter
 ): StructureVisuals {
-  const id = normalizeStructureKey(key);
-  const servable = !!media && SERVABLE_ID.test(id);
+  const servable = !!media && SERVABLE_ID.test(key);
   const logoUrl = servable
-    ? media.structure(id, "thumbnail", STRUCTURE_LOGO_WIDTH)
+    ? media.structure(key, "thumbnail", STRUCTURE_LOGO_WIDTH)
     : "";
   const imageUrl = servable
-    ? media.structure(id, "banner", STRUCTURE_BANNER_WIDTH)
+    ? media.structure(key, "banner", STRUCTURE_BANNER_WIDTH)
     : "";
   // A readable key (not a hash or a UUID) is better than no name at all.
-  const fallbackLabel = id && !isOpaqueEntityKey(id) ? key : "";
+  const fallbackLabel = key && !isOpaqueEntityKey(key) ? key : "";
   return {
     name: names.name || names.acronym || fallbackLabel,
     acronym: names.acronym,

@@ -21,12 +21,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import {
-  isOpaqueEntityKey,
-  isRawEntityLabel,
-  normalizePersonKey,
-  normalizeStructureKey,
-} from "./entityKeys";
+import { isOpaqueEntityKey, isRawEntityLabel } from "./entityKeys";
 
 describe("entity keys", () => {
   it("recognises a hash as an opaque key", () => {
@@ -35,26 +30,11 @@ describe("entity keys", () => {
     expect(isOpaqueEntityKey(key)).toBe(true);
   });
 
-  it("strips a managed_by:structure prefix from aggregation keys", () => {
-    const id = "06d37c13-6ffe-4c4a-a9e3-ac227652f98c";
-    expect(normalizeStructureKey(`managed_by:structure:${id}`)).toBe(id);
-  });
-
-  it("strips relationship prefixes and tells them from names", () => {
-    expect(normalizePersonKey("authored_by:person:abcdef0123456789")).toBe(
-      "abcdef0123456789"
+  it("recognises a structure UUID as an opaque key, not a slug", () => {
+    expect(isOpaqueEntityKey("06d37c13-6ffe-4c4a-a9e3-ac227652f98c")).toBe(
+      true
     );
-    expect(normalizeStructureKey("managed_by:structure:isae-uuid")).toBe(
-      "isae-uuid"
-    );
-    expect(isRawEntityLabel("authored_by:person:abcdef0123456789")).toBe(true);
-    expect(isRawEntityLabel("ISAE", "managed_by:structure:x")).toBe(false);
-  });
-});
-
-describe("normalizePersonKey", () => {
-  it("keeps a bare email hash as it is", () => {
-    expect(normalizePersonKey(" abcdef0123456789 ")).toBe("abcdef0123456789");
+    expect(isOpaqueEntityKey("isae-supaero")).toBe(false);
   });
 });
 
@@ -63,5 +43,6 @@ describe("isRawEntityLabel", () => {
     expect(isRawEntityLabel("  ")).toBe(true);
     expect(isRawEntityLabel("isae", "isae")).toBe(true);
     expect(isRawEntityLabel("0123456789abcdef0123")).toBe(true);
+    expect(isRawEntityLabel("ISAE", "isae-supaero")).toBe(false);
   });
 });

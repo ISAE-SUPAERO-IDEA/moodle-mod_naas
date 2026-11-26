@@ -86,6 +86,15 @@ describe("NuggetSearchBar", () => {
     expect(emitted.typing).toHaveLength(1);
   });
 
+  it("names the search field with its visible label", () => {
+    const { el } = mountBar();
+    const input = el.querySelector<HTMLInputElement>(".search-field-input")!;
+    const label = el.querySelector<HTMLLabelElement>(".search-label")!;
+    expect(label.htmlFor).toBe(input.id);
+    expect(input.labels?.[0]).toBe(label);
+    expect(label.textContent?.trim()).toBe("Search Nuggets");
+  });
+
   it("does not submit the Moodle form on Enter", () => {
     const { el } = mountBar();
     const input = el.querySelector<HTMLInputElement>(".search-field-input")!;

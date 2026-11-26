@@ -38,13 +38,17 @@ import type {
 
 const aircraft = makeNugget();
 const orbital = makeNugget({ nugget_id: "n-orbital" });
+const composite = makeNugget({ nugget_id: "n-composite" });
 const levels: Record<string, AggregationResult> = {
   level: { buckets: [{ key: "beginner", docCount: 1 }] },
 } as unknown as Record<string, AggregationResult>;
 
-/** A query wired to a fake search that appends pages like useNuggetSearch. */
+/**
+ * A query wired to a fake search that appends pages like useNuggetSearch:
+ * an Error in the list is a failed request, which sets the error.
+ */
 function setup(
-  results: Array<SearchResult | null> = [],
+  results: Array<SearchResult | Error | null> = [],
   near = false,
   landing: Pick<
     Parameters<typeof useSearchWidgetQuery>[0],
@@ -54,10 +58,16 @@ function setup(
   const nuggets = ref<Nugget[]>([]);
   const loading = ref(false);
   const loadingMore = ref(false);
+  const error = ref<Error | null>(null);
   const facetAggregations = ref<Record<string, AggregationResult>>({});
   const sentinelIsNear = vi.fn(() => near);
   const search = vi.fn(async (_options: SearchOptions, append?: boolean) => {
+    error.value = null;
     const result = results.length > 1 ? results.shift()! : (results[0] ?? null);
+    if (result instanceof Error) {
+      error.value = result;
+      return null;
+    }
     if (result) {
       nuggets.value = append
         ? [...nuggets.value, ...(result.items ?? [])]
@@ -70,6 +80,7 @@ function setup(
     nuggets,
     loading,
     loadingMore,
+    error,
     facetAggregations,
     sentinelIsNear,
     ...landing,
@@ -80,9 +91,17 @@ function setup(
     nuggets,
     loading,
     loadingMore,
+    error,
     facetAggregations,
     sentinelIsNear,
   };
+}
+
+/** A search answer the test releases by hand. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
 }
 
 function lastOptions(search: ReturnType<typeof setup>["search"]) {
@@ -220,22 +239,111 @@ describe("useSearchWidgetQuery", () => {
     expect(query.showingBrowse.value).toBe(true);
   });
 
-  it("refreshes landing aggregations from unfiltered first pages only", async () => {
+  it("gives the filter panel the facets of queries sent without a facet filter", async () => {
+    const landingFacets = {
+      producers: { buckets: [] },
+    } as unknown as Record<string, AggregationResult>;
+    const narrowed = makeSearchResult([aircraft], {
+      aggregations: { type: { buckets: [] } } as unknown as Record<
+        string,
+        AggregationResult
+      >,
+    });
     const withAggs = makeSearchResult([aircraft], { aggregations: levels });
-    const { query, facetAggregations } = setup([withAggs]);
-    await query.doSearch();
-    expect(facetAggregations.value).toEqual(levels);
+    const { query, facetAggregations } = setup([withAggs, narrowed]);
+    facetAggregations.value = landingFacets;
+    // On the landing, and before any answer, the panel shows the landing's facets.
+    expect(query.filterAggregations.value).toEqual(landingFacets);
 
-    facetAggregations.value = {};
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    await flush();
+    expect(query.filterAggregations.value).toEqual(levels);
+    // The landing's own facets are never written by a query.
+    expect(facetAggregations.value).toEqual(landingFacets);
+
+    // A filtered query keeps the facets of the unfiltered one.
     query.onFilters({ level: ["beginner"] });
     await flush();
-    expect(facetAggregations.value).toEqual({});
+    expect(query.filterAggregations.value).toEqual(levels);
 
+    // An answer without facets keeps what the panel shows.
     const noAggs = setup([
+      makeSearchResult([aircraft]),
       { items: [aircraft], results_count: 1 } as SearchResult,
     ]);
+    noAggs.query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    await flush();
     await noAggs.query.doSearch();
-    expect(noAggs.facetAggregations.value).toEqual({});
+    expect(noAggs.query.filterAggregations.value).toEqual({});
+  });
+
+  it("decides 'no facet filter' from the request sent, not from the filters at the answer", async () => {
+    const ctx = setup();
+    ctx.query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    await flush();
+    const sentUnfiltered = deferred<SearchResult>();
+    ctx.search.mockReturnValueOnce(sentUnfiltered.promise);
+    const pending = ctx.query.doSearch();
+    // The filters change in between, without a new query.
+    ctx.query.filters.value = { level: ["beginner"] };
+    sentUnfiltered.resolve(
+      makeSearchResult([aircraft], { aggregations: levels })
+    );
+    await pending;
+    expect(ctx.query.filterAggregations.value).toEqual(levels);
+
+    const sentFiltered = deferred<SearchResult>();
+    ctx.search.mockReturnValueOnce(sentFiltered.promise);
+    const second = ctx.query.doSearch();
+    ctx.query.filters.value = {};
+    ctx.query.typed.value = "wing";
+    sentFiltered.resolve(makeSearchResult([aircraft], { aggregations: {} }));
+    await second;
+    expect(ctx.query.filterAggregations.value).toEqual(levels);
+  });
+
+  it("drops an answer that arrives after the teacher went back to the landing", async () => {
+    const { query, search, facetAggregations } = setup();
+    facetAggregations.value = levels;
+    query.typed.value = "wing";
+    const late = deferred<SearchResult>();
+    search.mockReturnValueOnce(late.promise);
+    const pending = query.doSearch();
+    query.backToBrowse();
+    late.resolve(
+      makeSearchResult([aircraft], {
+        results_count: 5,
+        aggregations: { type: { buckets: [] } } as unknown as Record<
+          string,
+          AggregationResult
+        >,
+      })
+    );
+    expect(await pending).toBe(false);
+    expect(query.hasMore.value).toBe(false);
+    expect(query.filterAggregations.value).toEqual(levels);
+
+    // A producer opened next shows the landing's facets in the panel.
+    search.mockResolvedValueOnce(makeSearchResult([orbital]));
+    query.onBrowseSelect({ facet: "producers", value: "isae", caption: "I" });
+    await flush();
+    expect(query.filterAggregations.value).toEqual(levels);
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops an answer that arrives after the last filter returned to the landing", async () => {
+    const { query, search } = setup();
+    const late = deferred<SearchResult>();
+    search.mockReturnValueOnce(late.promise);
+    query.onBrowseSelect({ facet: "producers", value: "isae", caption: "I" });
+    query.removeFilter("producers", "isae");
+    expect(query.showingBrowse.value).toBe(true);
+    late.resolve(
+      makeSearchResult([aircraft], { results_count: 5, aggregations: levels })
+    );
+    await flush();
+    expect(query.hasMore.value).toBe(false);
+    expect(query.filterAggregations.value).toEqual({});
   });
 
   it("works out whether more pages exist", async () => {
@@ -248,11 +356,122 @@ describe("useSearchWidgetQuery", () => {
     await query.doSearch();
     expect(query.hasMore.value).toBe(false);
 
-    // A failed search (null) leaves the flag as it was.
-    const failed = setup([null]);
+    // NaaS paging wins over its count of results, which can exceed what it delivers.
+    const paged = setup([
+      makeSearchResult([aircraft], { results_count: 87, page: 14, pages: 15 }),
+      makeSearchResult([aircraft], { results_count: 1, page: 0, pages: 2 }),
+    ]);
+    await paged.query.doSearch();
+    expect(paged.query.hasMore.value).toBe(false);
+    await paged.query.doSearch();
+    expect(paged.query.hasMore.value).toBe(true);
+
+    // A failed new query leaves nothing of the previous one to page through.
+    const failed = setup([new Error("down")]);
     failed.query.hasMore.value = true;
     await failed.query.doSearch();
-    expect(failed.query.hasMore.value).toBe(true);
+    expect(failed.query.hasMore.value).toBe(false);
+  });
+
+  it("shows the current query again from its first page (Replace)", async () => {
+    const third = makeNugget({ nugget_id: "n3" });
+    const { query, search, nuggets } = setup([
+      makeSearchResult([aircraft], { page: 0, pages: 3 }),
+      makeSearchResult([orbital], { page: 1, pages: 3 }),
+      makeSearchResult([third], { page: 2, pages: 3 }),
+      makeSearchResult([aircraft], { page: 0, pages: 3 }),
+    ]);
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    await flush();
+    await query.loadMore();
+    await query.loadMore();
+    expect(nuggets.value).toEqual([aircraft, orbital, third]);
+    expect(query.searchOptions.value.page).toBe(2);
+
+    query.refreshResults();
+    await flush();
+    expect(lastOptions(search)).toEqual({ page_size: 9, fulltext: "" });
+    expect(search.mock.lastCall?.[1]).toBe(false);
+    expect(nuggets.value).toEqual([aircraft]);
+    expect(query.searchOptions.value.page).toBeUndefined();
+    expect(query.hasMore.value).toBe(true);
+  });
+
+  describe("Retry", () => {
+    it("loads a failed page again and appends it, without skipping one", async () => {
+      const { query, search, nuggets, error } = setup([
+        makeSearchResult([aircraft], { page: 0, pages: 3 }),
+        new Error("down"),
+        makeSearchResult([orbital], { page: 1, pages: 3 }),
+      ]);
+      query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+      await flush();
+      await query.loadMore();
+      expect(error.value?.message).toBe("down");
+      // The page number moves on only when the page arrived.
+      expect(query.searchOptions.value.page).toBeUndefined();
+      expect(query.hasMore.value).toBe(true);
+      expect(nuggets.value).toEqual([aircraft]);
+
+      // Nothing loads by itself while the error shows.
+      await query.loadMore();
+      expect(search).toHaveBeenCalledTimes(2);
+
+      query.retry();
+      await flush();
+      expect(lastOptions(search)).toEqual({
+        page_size: 9,
+        fulltext: "",
+        page: 1,
+      });
+      expect(search.mock.lastCall?.[1]).toBe(true);
+      expect(nuggets.value).toEqual([aircraft, orbital]);
+      expect(query.searchOptions.value.page).toBe(1);
+    });
+
+    it("runs a failed new query again from its first page, never mixing two queries", async () => {
+      const { query, search, nuggets } = setup([
+        makeSearchResult([aircraft], { page: 0, pages: 3 }),
+        makeSearchResult([orbital], { page: 1, pages: 3 }),
+        new Error("down"),
+        makeSearchResult([composite], { page: 0, pages: 2 }),
+      ]);
+      query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+      await flush();
+      await query.loadMore();
+      query.onFilters({ level: ["beginner"] });
+      await flush();
+      expect(nuggets.value).toEqual([]);
+      expect(query.hasMore.value).toBe(false);
+      await query.loadMore();
+      expect(search).toHaveBeenCalledTimes(3);
+
+      query.retry();
+      await flush();
+      expect(lastOptions(search)).toEqual({
+        page_size: 9,
+        fulltext: "",
+        level: ["beginner"],
+      });
+      expect(search.mock.lastCall?.[1]).toBe(false);
+      expect(nuggets.value).toEqual([composite]);
+    });
+
+    it("searches again on the landing, where no page can follow", async () => {
+      const { query, search } = setup([
+        makeSearchResult([aircraft], { page: 0, pages: 3 }),
+        new Error("down"),
+        makeSearchResult([aircraft]),
+      ]);
+      query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+      await flush();
+      await query.loadMore();
+      query.backToBrowse();
+      query.retry();
+      await flush();
+      expect(search).toHaveBeenCalledTimes(3);
+      expect(search.mock.lastCall?.[1]).toBe(false);
+    });
   });
 
   describe("loadMore", () => {
@@ -301,7 +520,7 @@ describe("useSearchWidgetQuery", () => {
       expect(ctx.sentinelIsNear).toHaveBeenCalled();
     });
 
-    it("does not chain when a page brought nothing new", async () => {
+    it("ends the list when a page without NaaS paging brought nothing new", async () => {
       const ctx = await onResults(
         [
           makeSearchResult([aircraft], { results_count: 5 }),
@@ -313,6 +532,68 @@ describe("useSearchWidgetQuery", () => {
       await flush();
       expect(ctx.search).toHaveBeenCalledTimes(2);
       expect(ctx.sentinelIsNear).not.toHaveBeenCalled();
+      // It cannot loop: the next sentinel event sends nothing.
+      expect(ctx.query.hasMore.value).toBe(false);
+      await ctx.query.loadMore();
+      expect(ctx.search).toHaveBeenCalledTimes(2);
+    });
+
+    it("goes past a page the licence filter emptied, up to the last page NaaS counted", async () => {
+      const third = makeNugget({ nugget_id: "n3" });
+      const ctx = await onResults(
+        [
+          makeSearchResult([aircraft], { results_count: 9, page: 0, pages: 4 }),
+          makeSearchResult([], { results_count: 9, page: 1, pages: 4 }),
+          makeSearchResult([orbital], { results_count: 9, page: 2, pages: 4 }),
+          makeSearchResult([third], { results_count: 9, page: 3, pages: 4 }),
+        ],
+        true
+      );
+      await ctx.query.loadMore();
+      await flush();
+      await flush();
+      expect(ctx.search.mock.calls.map((call) => call[0].page)).toEqual([
+        undefined,
+        1,
+        2,
+        3,
+      ]);
+      expect(ctx.nuggets.value).toEqual([aircraft, orbital, third]);
+      expect(ctx.query.hasMore.value).toBe(false);
+      await ctx.query.loadMore();
+      expect(ctx.search).toHaveBeenCalledTimes(4);
+    });
+
+    it("stops at the last page although NaaS announced more results than it delivers", async () => {
+      const ctx = await onResults(
+        [
+          makeSearchResult([aircraft], {
+            results_count: 87,
+            page: 0,
+            pages: 2,
+          }),
+          makeSearchResult([], { results_count: 87, page: 1, pages: 2 }),
+        ],
+        true
+      );
+      await ctx.query.loadMore();
+      await flush();
+      expect(ctx.search).toHaveBeenCalledTimes(2);
+      expect(ctx.query.hasMore.value).toBe(false);
+    });
+
+    it("drops a page that arrives after the teacher went back to the landing", async () => {
+      const ctx = await onResults([
+        makeSearchResult([aircraft], { page: 0, pages: 3 }),
+      ]);
+      const late = deferred<SearchResult>();
+      ctx.search.mockReturnValueOnce(late.promise);
+      const pending = ctx.query.loadMore();
+      ctx.query.backToBrowse();
+      late.resolve(makeSearchResult([orbital], { page: 1, pages: 3 }));
+      await pending;
+      expect(ctx.query.hasMore.value).toBe(false);
+      expect(ctx.query.searchOptions.value.page).toBeUndefined();
     });
 
     it("waits while a load runs, and never runs on the landing", async () => {
@@ -377,7 +658,8 @@ describe("All Nuggets after the catalogue landing", () => {
     query.onBrowseSelect({ facet: "all", value: "", caption: "" });
     expect(search).not.toHaveBeenCalled();
     expect(nuggets.value).toEqual([aircraft]);
-    expect(facetAggregations.value).toEqual(levels);
+    expect(query.filterAggregations.value).toEqual(levels);
+    expect(facetAggregations.value).toEqual({});
     expect(query.hasMore.value).toBe(true);
     expect(query.showingBrowse.value).toBe(false);
   });

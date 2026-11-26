@@ -40,7 +40,11 @@
         >{{ config.labels.error_generic_user_message }} —
         {{ error.message }}</span
       >
-      <button class="btn btn-sm btn-outline-danger" @click="doSearch()">
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-danger"
+        @click="retry()"
+      >
         {{ config.labels.retry }}
       </button>
     </div>
@@ -53,7 +57,11 @@
         >{{ config.labels.error_generic_user_message }} —
         {{ catalogueError.message }}</span
       >
-      <button class="btn btn-sm btn-outline-danger" @click="loadCatalogue()">
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-danger"
+        @click="loadCatalogue()"
+      >
         {{ config.labels.retry }}
       </button>
     </div>
@@ -62,14 +70,15 @@
     <div v-if="selectedNugget === null && !selectedNuggetLoading">
       <!-- Search bar row -->
       <NuggetSearchBar
+        ref="searchBar"
         v-model:query="typed"
         v-model:open="filtersOpen"
         :active-filter-count="activeFilterCount"
-        :aggregations="facetAggregations"
+        :aggregations="filterAggregations"
         :active-filters="filters"
         :loading="
           (loading || catalogueLoading) &&
-          Object.keys(facetAggregations).length === 0
+          Object.keys(filterAggregations).length === 0
         "
         @typing="onInput"
         @clear="onClearSearch"
@@ -87,9 +96,9 @@
       <!-- Filter chips + nugget grid -->
       <NuggetSearchResults
         v-else-if="!showingBrowse"
-        :failed="!!error"
         ref="results"
         v-model:layout="nuggetLayout"
+        :failed="!!error"
         :nuggets="nuggets"
         :loading="loading"
         :loading-more="loadingMore"
@@ -179,9 +188,10 @@ const {
   bucketCaptions,
   activeFilterCount,
   showingBrowse,
+  filterAggregations,
   hasMore,
-  doSearch,
   loadMore,
+  retry,
   refreshResults,
   onClearSearch,
   onInput,
@@ -195,6 +205,7 @@ const {
   nuggets,
   loading,
   loadingMore,
+  error,
   facetAggregations,
   sentinelIsNear: () => results.value?.sentinelIsNear() ?? false,
   showLandingResult: () => {
@@ -245,10 +256,18 @@ async function onCodeConfirmed(code: string) {
   await focusChosenCard();
 }
 
-/** Replace on the chosen card: back to the results it was picked from. */
-function onReplace() {
+/** The search field, which takes the focus back after Replace. */
+const searchBar = ref<{ focusInput: () => void } | null>(null);
+
+/**
+ * Replace on the chosen card: back to the query it was picked from, from its
+ * first page, with the focus in the search field rather than on the page.
+ */
+async function onReplace() {
   clearSelection();
   refreshResults();
+  await nextTick();
+  searchBar.value?.focusInput();
 }
 
 onBeforeUnmount(() => {

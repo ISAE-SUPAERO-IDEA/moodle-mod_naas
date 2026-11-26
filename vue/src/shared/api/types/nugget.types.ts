@@ -57,8 +57,8 @@ export interface Nugget {
   modification_date?: string;
   nugget_thumbnail_url: string;
   displayinfo?: string;
-  /** Names of the producers, authors and domains of this Nugget (get_nugget, view_nugget). */
-  labels?: CatalogueLabels;
+  /** Producers, authors and domains of this Nugget (get_nugget, view_nugget). */
+  entities?: CatalogueEntities;
 }
 
 /** An entry of a Nugget's access_licences. */
@@ -96,17 +96,22 @@ export interface PersonLabel {
   bio?: string | null;
 }
 
+/** A domain of the vocabulary (an object, so that NaaS can add fields). */
+export interface DomainLabel {
+  label?: string | null;
+}
+
 /**
- * Names NaaS sends with a search or a Nugget, keyed by the ids the cards and
- * the producers, authors and related_domains buckets carry.
+ * Entities NaaS sends with a search or a Nugget (`entities`), keyed by
+ * the ids the cards and the producers, authors and related_domains buckets carry.
  */
-export interface CatalogueLabels {
+export interface CatalogueEntities {
   /** Structure id → name and acronym. */
   structures?: Record<string, StructureLabel>;
   /** Encrypted email key → first and last name. */
   persons?: Record<string, PersonLabel>;
   /** Domain code → label. */
-  domains?: Record<string, string>;
+  domains?: Record<string, DomainLabel>;
 }
 
 export interface SearchResult {
@@ -115,7 +120,7 @@ export interface SearchResult {
   aggregations: Record<string, AggregationResult>;
   page?: number;
   pages?: number;
-  labels?: CatalogueLabels;
+  entities?: CatalogueEntities;
 }
 
 export interface SearchOptions {

@@ -42,8 +42,8 @@ export function useNuggetView() {
       loading.value = true;
       error.value = null;
       const raw = await service.viewNugget(config.cm_id);
-      mergeCatalogueLabels(raw.labels);
-      nugget.value = withCatalogueLabels(raw, raw.labels);
+      mergeCatalogueLabels(raw.entities);
+      nugget.value = withCatalogueLabels(raw, raw.entities);
     } catch (e) {
       const msg = errorMessage(e);
       console.error("[NaaS] useNuggetView.load() error:", e);
