@@ -19,7 +19,7 @@
 
 | NaaS gap | Moodle workaround (removed) | Replacement |
 |---|---|---|
-| Search hits carry ids only (structure ids, encrypted author emails, domain codes) | `vocabulary_entries` 24 h, one web service call per name in the widget | `labels` block in the new search route |
+| Search hits carry ids only (structure ids, encrypted author emails, domain codes) | `vocabulary_entries` 24 h, one web service call per name in the widget | `entities` block in the new search route |
 | `producers` aggregation capped at 10 buckets | producer table kept 30 days (`catalogue_producers`) | Nuxeo: `producers` aggregate size 100 (`search-contrib.xml`) |
 | Batch id filters missing on the `*_query` providers in prod | full listings cached (`structure_lookup`, `person_lookup`) | the route resolves names through the `*_search` providers, which filter in prod today |
 | Two searches per keystroke (list + facet panel) | 7-day search cache + revalidation | one search: the panel reads the list's aggregations |
@@ -34,28 +34,30 @@ Not possible in NaaS: the licence filter for one institute (`access_licences/*1/
 
 ### `GET /api/catalogue/search`
 
-Same parameters as `/api/nuggets/search` (`is_default_version` defaults to `true`), plus `aggregation` (repeat it; default: all) to keep only the facets the client shows.
+Same parameters as `/api/nuggets/search`, with no default of its own (the plugin sends `is_default_version=true`; review 2026-11-23: author v2 may list versions). The facets are always the six of the page provider `nugget_catalogue_search`: type, language, level, related_domains, producers, authors (the `aggregation` parameter of the first draft was removed on 2026-11-25, after review: the provider computes nothing else).
 
 ```json
 {"payload": {
   "items": [ { card fields } ],
   "aggregations": { "producers": {...}, "authors": {...}, ... },
   "page": 0, "pages": 15, "results_count": 87,
-  "labels": {
+  "entities": {
     "structures": { "<structure_id>": {"name", "acronym"} },
     "persons":    { "<encrypted email>": {"firstname", "lastname", "bio"} },
-    "domains":    { "<code>": "<label>" }
+    "domains":    { "<code>": {"label"} }
   }
 }}
 ```
 
-Card fields: `nugget_id, version_id, name, resume, nugget_thumbnail_url, modification_date, publication_date, is_public, authors, domains, managing_structures, access_licences (structure_id, is_open_access, rights), partner (name, url), duration, language, level, type, tags`.
+Card fields: `nugget_id, version_id, name, resume, nugget_thumbnail_url, modification_date, publication_date, is_public, authors, domains, managing_structures, access_licences (structure_id, is_open_access, rights), partner (name, url), duration, language, level, type, tags, learning_outcomes, prerequisites, references`. The last three are for the About sheet, which opens from a card without another call (≈ 200 B per card, measured 2026-11-24 on 78 Nuggets; they were missing until then).
 
-Labels cover the cards **and** the `producers`, `authors` and `related_domains` buckets. `bio` only for the authors of the cards (the About sheet); pictures are not repeated (the widget asks `media.php` by structure id). Ids are resolved in batches of 50 through `structure_data_search` / `person_search`, the domain vocabulary in one directory call.
+Search runs on the Nuxeo page provider `nugget_catalogue_search` (2026-11-24): `nugget_search` with only the six facets the catalogue shows. In `nugget_search` an aggregate also filters (post_filter), so the filters of the dropped aggregates (`relationships`, which carries the authors and producers filters, `tags`, `nugget_ids`, `prerequisites`, `field_of_study`) are `in` predicates there. Deploy the Nuxeo addon before naas_api. Checked locally against `nugget_search` on 15 queries (facets, authors, producers, tags, nugget_ids, fulltext, page 2): same results, same order, same six facets. Nuxeo answers 38.8 → 22.8 KB and 24.0 → 22.5 ms median; no gain measurable on the whole route (below its noise). Lookups of names run in parallel (8-thread pool): landing 86 → 61 ms median locally.
+
+`entities` (named `labels` until 2026-11-24, then `joined_entities` for a day; name chosen by the user on 2026-11-25; every value is an object so that fields can be added, domains included) cover the cards **and** the `producers`, `authors` and `related_domains` buckets. The plugin passes it on under the same name (`nugget_with_entities`, `CatalogueEntities` in the widget). `bio` only for the authors of the cards (the About sheet); pictures are not repeated (the widget asks `media.php` by structure id). Ids are resolved in batches of 50 through `structure_data_search` / `person_search`, the domain vocabulary in one directory call.
 
 ### `GET /api/catalogue/nuggets/{nugget_id}`
 
-`{"payload": {"nugget": { full default version, as /default_version }, "labels": { same shape } }}`. 404 when there is no default version.
+`{"payload": {"nugget": { full default version, as /default_version }, "entities": { same shape } }}`. Since 2026-11-24 naas_api encrypts `owner` and `access_licences[].creator` for non-admin accounts (they were plain emails). 404 when there is no default version.
 
 ## 4. Stories
 
@@ -66,7 +68,7 @@ Labels cover the cards **and** the `producers`, `authors` and `related_domains` 
 | M1 | mod_naas | `search_nuggets` and `get_nugget` call the new routes; web services `check_catalogue`, `refresh_cache`, `get_person`, `get_structure`, `get_domain` removed |
 | M2 | mod_naas | `view_nugget` + `launch.php` share a 60 s cache (`nugget_open`) of the Nugget route and of `/lti` |
 | M3 | mod_naas | remove the caches: classes, MUC areas, task, admin buttons, settings, privacy, tests; upgrade step purges the old areas |
-| M4 | widget | one search per screen, names from `labels`, no snapshot, no `_cache` revalidation, landing from the live search |
+| M4 | widget | one search per screen, names from `entities`, no snapshot, no `_cache` revalidation, landing from the live search |
 | M5 | mod_naas | `media.php` without MUC (forward `Cache-Control`) |
 | M6 | both | local end-to-end test, call count + timings, CI (multi-version containers), release notes |
 

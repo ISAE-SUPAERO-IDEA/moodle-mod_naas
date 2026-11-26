@@ -145,6 +145,7 @@ vue/src/
 │   │   ├── formatDate.ts                                 ← composables/
 │   │   ├── entityKeys.ts   (isOpaqueEntityKey, isRawEntityLabel, lookupLabel,
 │   │   │                    normalizeStructureKey, normalizePersonKey, out of structureVisuals)
+│   │   │                    (3.2.0: the two normalize* helpers are gone, NaaS sends plain keys)
 │   │   └── index.ts
 │   └── ui/
 │       ├── NuggetLoadingBanner.vue                       ← components/ (used by 2 widgets)
