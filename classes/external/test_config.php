@@ -52,9 +52,9 @@ class test_config extends naas_external_base {
     /**
      * Test config method.
      *
-     * Runs a one-card GET /catalogue/search with the site filters, so a malformed NQL
-     * filter fails here too. A NaaS older than the catalogue routes answers an empty 500:
-     * when its old search still works, the test says that NaaS must be updated.
+     * Runs a one-card catalogue search with the site filters, so a malformed NQL filter
+     * fails here too, and a NaaS that does not add the entities of the catalogue says it
+     * must be updated (error:naas_api:catalogue_unavailable).
      *
      * @return string the JSON encoded response.
      */
@@ -67,16 +67,7 @@ class test_config extends naas_external_base {
         $config = self::naas_config();
         $naas = static::make_naas_client($config);
         $options = \mod_naas\catalogue_filters::apply(['is_default_version' => 'true', 'page_size' => 1], $config);
-
-        try {
-            $raw = $naas->catalogue_search($options);
-        } catch (\moodle_exception $e) {
-            if ($e->errorcode === 'error:naas_api:unknown' && self::answers_the_old_search($naas)) {
-                // The server and the credentials are fine: only the catalogue routes are missing.
-                throw new \moodle_exception('error:naas_api:catalogue_unavailable', 'naas', '', null, $e->debuginfo);
-            }
-            throw $e;
-        }
+        $raw = $naas->catalogue_search($options);
 
         // Any HTTP 200 is not enough: a wrong URL can reach a proxy or web page that
         // answers 200 with an empty or HTML body. Only a Nugget search result counts.
@@ -84,25 +75,7 @@ class test_config extends naas_external_base {
             throw new \moodle_exception('error:naas_api:not_a_nugget_list', 'naas');
         }
 
-        return self::sanitise_json_response($raw);
-    }
-
-    /**
-     * Whether NaaS answers its search of before the catalogue routes (GET /nuggets/search) with a Nugget list.
-     *
-     * @param \mod_naas\naas_client $naas
-     * @return bool
-     */
-    private static function answers_the_old_search(\mod_naas\naas_client $naas): bool {
-        $url = '/nuggets/search?' . http_build_query([
-                'is_default_version' => true,
-                'page_size' => 2,
-            ], '', '&');
-        try {
-            return self::is_nugget_list((string) $naas->request_raw('GET', $url));
-        } catch (\moodle_exception $e) {
-            return false;
-        }
+        return \mod_naas\catalogue_response::search_json($raw);
     }
 
     /**

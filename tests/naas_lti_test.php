@@ -613,7 +613,7 @@ final class naas_lti_test extends advanced_testcase {
     }
 
     /**
-     * Body of GET /catalogue/nuggets/{id} for a Nugget.
+     * What naas_client::catalogue_nugget() returns for a Nugget.
      *
      * @param object $nugget Default version
      * @return string

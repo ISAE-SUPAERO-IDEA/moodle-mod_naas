@@ -32,6 +32,9 @@ require_once($CFG->libdir . '/filelib.php');
  * @package mod_naas
  */
 class naas_client {
+    /** Value of the include parameter that adds the names of structures, persons and domains to a Nugget list. */
+    public const INCLUDE_ENTITIES = 'entities';
+
     /**
      * Config
      * @var object
@@ -376,62 +379,76 @@ class naas_client {
     }
 
     /**
-     * Search the catalogue: cards, facets and the names they show, in one NaaS call.
+     * Search the catalogue: Nuggets, facets and the names they show, in one NaaS call
+     * (GET /nuggets/search with include=entities).
      *
      * @param array $params Search options; list values are sent as repeated parameters
-     * @return string JSON body of GET /catalogue/search
-     * @throws \moodle_exception error:naas_api:catalogue_unavailable when this NaaS has no catalogue routes
+     * @return string JSON body: payload {items, aggregations, page, pages, results_count, entities}
+     * @throws \moodle_exception error:naas_api:catalogue_unavailable when this NaaS does not add the entities
      */
     public function catalogue_search(array $params): string {
-        try {
-            return $this->request_raw('GET', '/catalogue/search', null, $params);
-        } catch (\moodle_exception $e) {
-            // A search has no resource to miss: a 404 means this NaaS has no such route.
-            if ($e->errorcode === 'error:naas_api:not_found') {
-                throw self::catalogue_unavailable($e);
-            }
-            throw $e;
-        }
+        $params['include'] = self::INCLUDE_ENTITIES;
+        $json = $this->request_raw('GET', '/nuggets/search', null, $params);
+        self::entities_list($json, '/nuggets/search');
+        return $json;
     }
 
     /**
-     * Default version of a Nugget and the names it shows, in one NaaS call.
+     * Default version of a Nugget and the names it shows, in one NaaS call
+     * (GET /nuggets with nugget_id, is_default_version and include=entities).
      *
      * @param string $nuggetid
-     * @return string JSON body of GET /catalogue/nuggets/{id}: payload {nugget, entities}
-     * @throws \moodle_exception error:naas_api:not_found (Nugget gone) or error:naas_api:catalogue_unavailable (no such route)
+     * @return string JSON body: payload {nugget, entities}; NaaS's body as it is when it is not a Nugget list
+     * @throws \moodle_exception error:naas_api:not_found (no default version) or
+     *         error:naas_api:catalogue_unavailable (this NaaS does not add the entities)
      */
     public function catalogue_nugget(string $nuggetid): string {
-        try {
-            return $this->request_raw('GET', '/catalogue/nuggets/' . rawurlencode($nuggetid));
-        } catch (\moodle_exception $e) {
-            // NaaS answers a missing Nugget with an empty 404, and a missing route with a problem document.
-            if ($e->errorcode === 'error:naas_api:not_found' && self::error_body($e) !== '') {
-                throw self::catalogue_unavailable($e);
-            }
-            throw $e;
+        $json = $this->request_raw('GET', '/nuggets', null, [
+            'nugget_id' => $nuggetid,
+            'is_default_version' => 'true',
+            'include' => self::INCLUDE_ENTITIES,
+        ]);
+        $list = self::entities_list($json, '/nuggets');
+        if ($list === null) {
+            return $json;
         }
+        $nugget = $list->items[0] ?? null;
+        if (!is_object($nugget)) {
+            throw new \moodle_exception('error:naas_api:not_found', 'naas', '', null, 'No default version of Nugget ' . $nuggetid);
+        }
+        return json_encode(
+            ['payload' => ['nugget' => $nugget, 'entities' => $list->entities]],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
     }
 
     /**
-     * The error raised when NaaS does not offer the catalogue routes this plugin needs.
+     * The content of a Nugget list asked with include=entities.
      *
-     * @param \moodle_exception $e The NaaS error, whose debug information is kept
-     * @return \moodle_exception
-     */
-    private static function catalogue_unavailable(\moodle_exception $e): \moodle_exception {
-        return new \moodle_exception('error:naas_api:catalogue_unavailable', 'naas', '', null, $e->debuginfo);
-    }
-
-    /**
-     * Body of the NaaS answer an error carries in its debug information.
+     * A NaaS that does not know include ignores it and answers the list alone: the plugin
+     * cannot show the names of the producers, authors and domains, so it says NaaS must be updated.
      *
-     * @param \moodle_exception $e
-     * @return string Trimmed body, '' when there is none
+     * @param string $json NaaS body
+     * @param string $service Path asked, for the debug information
+     * @return object|null The list (payload unwrapped), null when the body is not a Nugget list
+     * @throws \moodle_exception error:naas_api:catalogue_unavailable for a Nugget list without entities
      */
-    private static function error_body(\moodle_exception $e): string {
-        $debug = json_decode((string) $e->debuginfo, true);
-        return is_array($debug) ? trim((string) ($debug['error'] ?? '')) : '';
+    private static function entities_list(string $json, string $service): ?object {
+        $decoded = json_decode($json);
+        $list = (is_object($decoded) && is_object($decoded->payload ?? null)) ? $decoded->payload : $decoded;
+        if (!is_object($list) || !is_array($list->items ?? null)) {
+            return null;
+        }
+        if (!is_object($list->entities ?? null)) {
+            throw new \moodle_exception(
+                'error:naas_api:catalogue_unavailable',
+                'naas',
+                '',
+                null,
+                'GET ' . $service . ' answered without entities: include=' . self::INCLUDE_ENTITIES . ' is not supported'
+            );
+        }
+        return $list;
     }
 
     /**

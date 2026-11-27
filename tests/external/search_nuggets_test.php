@@ -46,7 +46,8 @@ final class search_nuggets_test extends \advanced_testcase {
 
     /** A NaaS search answer with one Nugget and one producer bucket. */
     private const SEARCH = '{"payload":{"items":[{"nugget_id":"n-1","name":"First","modification_date":"2026-05-01"}],'
-        . '"aggregations":{"producers":{"buckets":[{"key":"isae","docCount":1}]}},"results_count":1}}';
+        . '"aggregations":{"producers":{"buckets":[{"key":"isae","docCount":1}]}},"results_count":1,'
+        . '"entities":{"structures":{},"persons":{},"domains":{}}}}';
 
     // Access control.
 
@@ -128,7 +129,7 @@ final class search_nuggets_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error:proxy_naas_api:curl', $e->errorcode);
         }
-        $this->assertSame('/catalogue/search', $client->captured['service']);
+        $this->assertSame('/nuggets/search', $client->captured['service']);
         $this->assertSame(6, $client->captured['params']['page_size']);
     }
 
@@ -190,10 +191,10 @@ final class search_nuggets_test extends \advanced_testcase {
         $this->assertSame('type:video', $client->captured['params']['nql']);
     }
 
-    // One live search per screen (GET /catalogue/search).
+    // One live search per screen (GET /nuggets/search with include=entities).
 
     /**
-     * The options and the default version flag are sent in one call; NaaS chooses the facets.
+     * The options, the default version flag and include=entities are sent in one call.
      */
     public function test_search_nuggets_sends_the_options_in_one_call(): void {
         $course = $this->log_in_as_teacher();
@@ -204,8 +205,9 @@ final class search_nuggets_test extends \advanced_testcase {
 
         $proxy::execute($course->id, ['fulltext' => 'wing', 'page_size' => 12, 'producers' => ['isae', 'onera']]);
 
-        $this->assertSame(['/catalogue/search'], $naas->services());
+        $this->assertSame(['/nuggets/search'], $naas->services());
         $params = $naas->calls[0]['params'];
+        $this->assertSame('entities', $params['include']);
         $this->assertSame('wing', $params['fulltext']);
         $this->assertSame(12, $params['page_size']);
         $this->assertSame(['isae', 'onera'], $params['producers']);
@@ -214,20 +216,75 @@ final class search_nuggets_test extends \advanced_testcase {
     }
 
     /**
-     * Every search reaches NaaS and its answer, labels included, is returned compacted.
+     * Every search reaches NaaS and its answer, entities included, is returned compacted.
      */
     public function test_search_nuggets_returns_each_live_answer(): void {
         $course = $this->log_in_as_teacher();
-        $body = '{"payload":{"items":[{"nugget_id":"n-1"}],"results_count":1,'
-            . '"entities":{"structures":{"isae":{"name":"ISAE-SUPAERO","acronym":"ISAE"}},"persons":{},"domains":{}}}}';
-        $naas = $this->routing_client(function () use ($body): string {
-            return str_replace('{"nugget_id"', '{ "nugget_id"', $body);
+        $entities = '"entities":{"structures":{"isae":{"name":"ISAE-SUPAERO","acronym":"ISAE"}},"persons":{},"domains":{}}';
+        $naas = $this->routing_client(function () use ($entities): string {
+            return '{"payload":{"items":[{ "nugget_id":"n-1"}],"results_count":1,' . $entities . '}}';
         });
         $proxy = $this->proxy_using($naas);
+        $expected = '{"payload":{"items":[{"nugget_id":"n-1","access_licences":[],"partner":{"name":null,"url":null}}],'
+            . '"results_count":1,' . $entities . '}}';
 
-        $this->assertSame($body, $proxy::execute($course->id, []));
-        $this->assertSame($body, $proxy::execute($course->id, []));
+        $this->assertSame($expected, $proxy::execute($course->id, []));
+        $this->assertSame($expected, $proxy::execute($course->id, []));
         $this->assertCount(2, $naas->calls);
+    }
+
+    /**
+     * The browser gets the cards and the six facets of the catalogue, not whole Nuggets nor every facet.
+     */
+    public function test_search_nuggets_returns_cards_and_the_catalogue_facets(): void {
+        $course = $this->log_in_as_teacher();
+        $naas = $this->routing_client(function (): string {
+            $buckets = ['buckets' => [['key' => 'k', 'docCount' => 1]]];
+            return json_encode(['payload' => [
+                'items' => [[
+                    'nugget_id' => 'n-1',
+                    'name' => 'Wings',
+                    'owner' => 'encrypted-owner',
+                    'last_contributor' => 'encrypted-contributor',
+                    'contents' => [['type' => 'h5p']],
+                    'access_licences' => [['structure_id' => 's', 'rights' => ['co'], 'creator' => 'encrypted-creator']],
+                ]],
+                'aggregations' => array_fill_keys(
+                    ['type', 'language', 'level', 'related_domains', 'producers', 'authors', 'tags', 'relationships'],
+                    $buckets
+                ),
+                'page' => 0,
+                'pages' => 1,
+                'results_count' => 1,
+                'entities' => ['structures' => [], 'persons' => [], 'domains' => []],
+            ]]);
+        });
+
+        $json = $this->proxy_using($naas)::execute($course->id, []);
+        $result = json_decode($json, true)['payload'];
+
+        $this->assertSame(['nugget_id', 'name', 'access_licences', 'partner'], array_keys($result['items'][0]));
+        $this->assertSame(
+            [['structure_id' => 's', 'is_open_access' => false, 'rights' => ['co']]],
+            $result['items'][0]['access_licences']
+        );
+        $this->assertStringNotContainsString('encrypted-', $json);
+        $this->assertSame(\mod_naas\catalogue_response::FACETS, array_keys($result['aggregations']));
+        $this->assertSame([0, 1, 1], [$result['page'], $result['pages'], $result['results_count']]);
+    }
+
+    /**
+     * A NaaS that ignores include=entities cannot serve the catalogue: it must be updated.
+     */
+    public function test_search_nuggets_reports_an_old_naas(): void {
+        $course = $this->log_in_as_teacher();
+        $naas = $this->routing_client(function (): string {
+            return '{"payload":{"items":[],"results_count":0}}';
+        });
+
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('error:naas_api:catalogue_unavailable', 'naas'));
+        $this->proxy_using($naas)::execute($course->id, []);
     }
 
     /**

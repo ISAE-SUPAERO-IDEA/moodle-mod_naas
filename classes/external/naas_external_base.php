@@ -88,7 +88,7 @@ abstract class naas_external_base extends \core_external\external_api {
     }
 
     /**
-     * Turn a GET /catalogue/nuggets/{id} body into the widget's Nugget: the
+     * Turn the body of naas_client::catalogue_nugget() into the widget's Nugget: the
      * default version with the `entities` (producers, authors, domains) it names.
      *
      * Authors appear by name only: the account fields of the Nugget (`owner`,

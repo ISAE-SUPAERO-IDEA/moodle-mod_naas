@@ -44,9 +44,16 @@ require_once(__DIR__ . '/../fixtures/naas_client_stubs.php');
 final class test_config_test extends \advanced_testcase {
     use naas_client_stubs;
 
-    /** A NaaS search answer with one Nugget and one producer bucket. */
-    private const SEARCH = '{"payload":{"items":[{"nugget_id":"n-1","name":"First","modification_date":"2026-05-01"}],'
-        . '"aggregations":{"producers":{"buckets":[{"key":"isae","docCount":1}]}},"results_count":1}}';
+    /** A NaaS search answer with one Nugget, a catalogue facet, another facet and the (empty) entities. */
+    private const SEARCH = '{"payload":{"items":[{"nugget_id":"n-1","name":"First","modification_date":"2026-05-01",'
+        . '"owner":"enc"}],"aggregations":{"producers":{"buckets":[{"key":"isae","docCount":1}]},"tags":{"buckets":[]}},'
+        . '"results_count":1,"entities":{"structures":{},"persons":{},"domains":{}}}}';
+
+    /** What the test returns of SEARCH: the card of the Nugget and the catalogue facets. */
+    private const CATALOGUE = '{"payload":{"items":[{"nugget_id":"n-1","name":"First","modification_date":"2026-05-01",'
+        . '"access_licences":[],"partner":{"name":null,"url":null}}],'
+        . '"aggregations":{"producers":{"buckets":[{"key":"isae","docCount":1}]}},'
+        . '"results_count":1,"entities":{"structures":{},"persons":{},"domains":{}}}}';
 
     /**
      * Only an administrator may test the configuration.
@@ -70,25 +77,26 @@ final class test_config_test extends \advanced_testcase {
         $proxy::execute();
     }
 
-    /** The search of a NaaS older than the catalogue routes, probed after an empty 500. */
-    private const OLD_SEARCH = '/nuggets/search?is_default_version=1&page_size=2';
-
     /**
-     * Test connection runs the catalogue search the plugin uses, returns the compacted answer and sends no other request.
+     * Test connection runs the catalogue search the plugin uses, returns what the catalogue keeps of it and sends no
+     * other request.
      */
     public function test_test_config_returns_the_answer_and_nothing_else(): void {
         $this->resetAfterTest(true);
         set_config('naas_endpoint', 'https://api.naas.example/api', 'naas');
         $this->setAdminUser();
         $naas = $this->routing_client(function (): string {
-            return str_replace('{"items"', '{ "items"', self::SEARCH);
+            return self::SEARCH;
         });
 
         $result = $this->proxy_using($naas)::execute();
 
-        $this->assertSame(self::SEARCH, $result);
-        $this->assertSame(['/catalogue/search'], $naas->services());
-        $this->assertSame(['is_default_version' => 'true', 'page_size' => 1], $naas->calls[0]['params']);
+        $this->assertSame(self::CATALOGUE, $result);
+        $this->assertSame(['/nuggets/search'], $naas->services());
+        $this->assertSame(
+            ['is_default_version' => 'true', 'page_size' => 1, 'include' => 'entities'],
+            $naas->calls[0]['params']
+        );
     }
 
     /**
@@ -115,40 +123,17 @@ final class test_config_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error:naas_api:bad_request', $e->errorcode);
         }
-        $this->assertSame(['/catalogue/search', '/catalogue/search'], $naas->services());
+        $this->assertSame(['/nuggets/search', '/nuggets/search'], $naas->services());
     }
 
     /**
-     * A current NaaS without the catalogue routes answers 404: the test says NaaS must be updated.
-     */
-    public function test_test_config_reports_a_missing_catalogue_route(): void {
-        $this->resetAfterTest(true);
-        $this->setAdminUser();
-        $naas = $this->routing_client(function (): string {
-            throw new \moodle_exception('error:naas_api:not_found', 'naas', '', null, '{"code":404}');
-        });
-
-        try {
-            $this->proxy_using($naas)::execute();
-            $this->fail('A NaaS without the catalogue must fail the test');
-        } catch (\moodle_exception $e) {
-            $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode);
-            $this->assertSame('{"code":404}', $e->debuginfo);
-        }
-        $this->assertSame(['/catalogue/search'], $naas->services());
-    }
-
-    /**
-     * A NaaS older than July 2026 answers an empty 500; when its old search works, only the routes are missing.
+     * A NaaS that ignores include=entities answers the search alone: the test says NaaS must be updated.
      */
     public function test_test_config_reports_an_old_naas(): void {
         $this->resetAfterTest(true);
         $this->setAdminUser();
-        $naas = $this->routing_client(function (string $service): string {
-            if ($service === '/catalogue/search') {
-                throw new \moodle_exception('error:naas_api:unknown', 'naas', '', null, '{"code":500,"error":""}');
-            }
-            return self::SEARCH;
+        $naas = $this->routing_client(function (): string {
+            return '{"payload":{"items":[],"aggregations":{},"results_count":0}}';
         });
 
         try {
@@ -156,46 +141,14 @@ final class test_config_test extends \advanced_testcase {
             $this->fail('An old NaaS must fail the test');
         } catch (\moodle_exception $e) {
             $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode);
-            $this->assertSame('{"code":500,"error":""}', $e->debuginfo);
         }
-        $this->assertSame(['/catalogue/search', self::OLD_SEARCH], $naas->services());
+        $this->assertSame(['/nuggets/search'], $naas->services());
     }
 
     /**
-     * After an empty 500, an old search that fails too or does not list Nuggets leaves the first error.
+     * A NaaS error is reported as it is.
      */
-    public function test_test_config_keeps_the_first_error_when_the_old_search_fails(): void {
-        $this->resetAfterTest(true);
-        $this->setAdminUser();
-        $oldanswers = [
-            'failing' => function (): string {
-                throw new \moodle_exception('error:naas_api:invalid_credentials', 'naas');
-            },
-            'not a list' => function (): string {
-                return '<html></html>';
-            },
-        ];
-        foreach ($oldanswers as $label => $oldanswer) {
-            $naas = $this->routing_client(function (string $service) use ($oldanswer): string {
-                if ($service === '/catalogue/search') {
-                    throw new \moodle_exception('error:naas_api:unknown', 'naas');
-                }
-                return $oldanswer();
-            });
-            try {
-                $this->proxy_using($naas)::execute();
-                $this->fail("Expected the first error: $label");
-            } catch (\moodle_exception $e) {
-                $this->assertSame('error:naas_api:unknown', $e->errorcode, $label);
-            }
-            $this->assertSame(['/catalogue/search', self::OLD_SEARCH], $naas->services(), $label);
-        }
-    }
-
-    /**
-     * Any other failure is reported without probing the old search.
-     */
-    public function test_test_config_reports_other_errors_without_the_old_search(): void {
+    public function test_test_config_reports_naas_errors(): void {
         $this->resetAfterTest(true);
         $this->setAdminUser();
         $naas = $this->routing_client(function (): string {
@@ -208,7 +161,7 @@ final class test_config_test extends \advanced_testcase {
         } catch (\moodle_exception $e) {
             $this->assertSame('error:naas_api:invalid_credentials', $e->errorcode);
         }
-        $this->assertSame(['/catalogue/search'], $naas->services());
+        $this->assertSame(['/nuggets/search'], $naas->services());
     }
 
     /**
@@ -255,10 +208,10 @@ final class test_config_test extends \advanced_testcase {
         set_config('naas_endpoint', 'https://api.naas.example/api', 'naas');
         $this->setAdminUser();
         $naas = $this->routing_client(function (): string {
-            return '{"items":[],"results_count":0}';
+            return '{"items":[],"results_count":0,"entities":{}}';
         });
 
-        $this->assertSame('{"items":[],"results_count":0}', $this->proxy_using($naas)::execute());
+        $this->assertSame('{"items":[],"results_count":0,"entities":{}}', $this->proxy_using($naas)::execute());
     }
 
     /**

@@ -38,7 +38,7 @@ use advanced_testcase;
  * @covers \mod_naas\nugget_open
  */
 final class nugget_open_test extends advanced_testcase {
-    /** GET /catalogue/nuggets/n-1 body, with spaces the cache must not keep. */
+    /** What naas_client::catalogue_nugget() returns for n-1, with spaces the cache must not keep. */
     private const BODY = '{ "payload" : {"nugget":{"nugget_id":"n-1","version_id":"v-1"},'
         . '"entities":{"domains":{"aero":{"label":"Aéro"}}}}}';
 

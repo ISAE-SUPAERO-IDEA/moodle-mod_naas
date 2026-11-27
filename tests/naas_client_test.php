@@ -507,10 +507,10 @@ final class naas_client_test extends advanced_testcase {
         $client->request_raw('GET', '/test');
     }
 
-    // Live catalogue routes.
+    // Live catalogue: Nugget lists asked with include=entities.
 
     /**
-     * catalogue_search() sends GET /catalogue/search with list options as repeated parameters.
+     * catalogue_search() sends GET /nuggets/search with list options as repeated parameters and include=entities.
      */
     public function test_catalogue_search_sends_repeated_parameters(): void {
         $url = $this->url_requested_by(function (naas_client $client) {
@@ -521,11 +521,11 @@ final class naas_client_test extends advanced_testcase {
                 'producers' => ['isae', 'onera'],
                 'language' => ['fr', 'en'],
             ]);
-        }, '{"payload":{"items":[]}}');
+        }, '{"payload":{"items":[],"entities":{}}}');
 
         $this->assertSame(
-            'https://Naas.example.com/api/catalogue/search?fulltext=flight+mechanics&is_default_version=true&page_size=6'
-                . '&producers=isae&producers=onera&language=fr&language=en',
+            'https://Naas.example.com/api/nuggets/search?fulltext=flight+mechanics&is_default_version=true&page_size=6'
+                . '&producers=isae&producers=onera&language=fr&language=en&include=entities',
             $url
         );
     }
@@ -551,43 +551,98 @@ final class naas_client_test extends advanced_testcase {
     }
 
     /**
-     * catalogue_search() returns the raw body: the web service compacts and filters it.
+     * catalogue_search() returns the raw body: the web service reduces and filters it.
      */
     public function test_catalogue_search_returns_the_raw_body(): void {
         $client = $this->make_client();
-        $client->stubjson = '{ "payload" : {"items": []} }';
+        $client->stubjson = '{ "payload" : {"items": [], "entities": {}} }';
 
-        $this->assertSame('{ "payload" : {"items": []} }', $client->catalogue_search(['page' => 0]));
+        $this->assertSame('{ "payload" : {"items": [], "entities": {}} }', $client->catalogue_search(['page' => 0]));
         $this->assertSame(
-            ['protocol' => 'GET', 'service' => '/catalogue/search', 'data' => null, 'params' => ['page' => 0]],
+            [
+                'protocol' => 'GET',
+                'service' => '/nuggets/search',
+                'data' => null,
+                'params' => ['page' => 0, 'include' => 'entities'],
+            ],
             $client->captured
         );
     }
 
     /**
-     * catalogue_nugget() sends GET /catalogue/nuggets/{id}, with no query string, and returns the raw body.
+     * A body that is not a Nugget list (proxy page, empty answer) is returned as it is: its caller decides.
      */
-    public function test_catalogue_nugget_sends_the_nugget_id_in_the_path(): void {
-        $body = '{"payload":{"nugget":{"nugget_id":"n-1"},"entities":{}}}';
-        $url = $this->url_requested_by(function (naas_client $client) use ($body) {
-            $this->assertSame($body, $client->catalogue_nugget('n-1'));
+    public function test_catalogue_search_returns_a_body_that_is_not_a_list(): void {
+        $client = $this->make_client();
+        foreach (['<html>proxy</html>', '', '{"payload":"text"}', '[]'] as $body) {
+            $client->stubjson = $body;
+            $this->assertSame($body, $client->catalogue_search([]));
+        }
+    }
+
+    /**
+     * A Nugget list without entities, wrapped in a payload or not, comes from a NaaS that ignores include.
+     */
+    public function test_catalogue_search_without_entities_is_an_old_naas(): void {
+        $client = $this->make_client();
+        foreach (['{"payload":{"items":[]}}', '{"items":[]}', '{"items":[],"entities":[]}'] as $body) {
+            $client->stubjson = $body;
+            try {
+                $client->catalogue_search([]);
+                $this->fail('Expected catalogue_unavailable for ' . $body);
+            } catch (\moodle_exception $e) {
+                $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode, $body);
+            }
+        }
+    }
+
+    /**
+     * catalogue_nugget() asks GET /nuggets for the default version with include=entities.
+     */
+    public function test_catalogue_nugget_asks_the_default_version_with_entities(): void {
+        $body = '{"payload":{"items":[{"nugget_id":"n-1"}],"page":0,"entities":{"structures":{},"domains":{"d":{"label":"D"}}}}}';
+        $url = $this->url_requested_by(function (naas_client $client) {
+            $this->assertSame(
+                '{"payload":{"nugget":{"nugget_id":"n-1"},"entities":{"structures":{},"domains":{"d":{"label":"D"}}}}}',
+                $client->catalogue_nugget('n-1')
+            );
         }, $body);
 
-        $this->assertSame('https://Naas.example.com/api/catalogue/nuggets/n-1', $url);
+        $this->assertSame('https://Naas.example.com/api/nuggets?nugget_id=n-1&is_default_version=true&include=entities', $url);
     }
 
     /**
-     * An id with URL characters stays inside its path segment.
+     * An id with URL characters stays inside its query parameter.
      */
     public function test_catalogue_nugget_encodes_the_id(): void {
-        $client = $this->make_client();
-        $client->catalogue_nugget('a b/c?d');
-        $this->assertSame('/catalogue/nuggets/a%20b%2Fc%3Fd', $client->captured['service']);
-        $this->assertNull($client->captured['params']);
+        $url = $this->url_requested_by(function (naas_client $client) {
+            $client->catalogue_nugget('a b/c?d&e');
+        }, '{}');
+        $this->assertStringStartsWith('https://Naas.example.com/api/nuggets?nugget_id=a+b%2Fc%3Fd%26e&', $url);
     }
 
     /**
-     * A NaaS failure on the Nugget route reaches the caller.
+     * A body that is not a Nugget list is returned as it is.
+     */
+    public function test_catalogue_nugget_returns_a_body_that_is_not_a_list(): void {
+        $client = $this->make_client();
+        $client->stubjson = '<html>proxy</html>';
+        $this->assertSame('<html>proxy</html>', $client->catalogue_nugget('n-1'));
+    }
+
+    /**
+     * No item in the list: the Nugget has no default version (unpublished or deleted).
+     */
+    public function test_catalogue_nugget_without_item_is_not_found(): void {
+        $client = $this->make_client();
+        $client->stubjson = '{"payload":{"items":["not a Nugget"],"entities":{}}}';
+        $this->expectException(\moodle_exception::class);
+        $this->expectExceptionMessage(get_string('error:naas_api:not_found', 'naas'));
+        $client->catalogue_nugget('n-1');
+    }
+
+    /**
+     * A NaaS failure on the Nugget list reaches the caller.
      */
     public function test_catalogue_nugget_propagates_exception(): void {
         $client = $this->make_client();

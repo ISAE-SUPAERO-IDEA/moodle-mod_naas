@@ -205,15 +205,15 @@ final class get_nugget_test extends \advanced_testcase {
     // Live Nugget with its names.
 
     /**
-     * get_nugget reads GET /catalogue/nuggets/{id} at every call and returns the Nugget with its labels.
+     * get_nugget asks NaaS for the default version with its entities at every call, and returns the Nugget with them.
      */
     public function test_get_nugget_returns_the_nugget_with_its_entities(): void {
         $course = $this->log_in_as_teacher();
         $naas = $this->routing_client(function (): string {
-            return json_encode(['payload' => [
-                'nugget' => ['nugget_id' => 'n-1', 'name' => 'First', 'version_id' => 'v-1'],
-                'entities' => ['structures' => ['isae' => ['name' => 'ISAE-SUPAERO', 'acronym' => 'ISAE']]],
-            ]]);
+            return self::nugget_list(
+                ['nugget_id' => 'n-1', 'name' => 'First', 'version_id' => 'v-1'],
+                ['structures' => ['isae' => ['name' => 'ISAE-SUPAERO', 'acronym' => 'ISAE']]]
+            );
         });
         $proxy = $this->proxy_using($naas);
 
@@ -224,8 +224,9 @@ final class get_nugget_test extends \advanced_testcase {
         $this->assertSame('ISAE', $first['entities']['structures']['isae']['acronym']);
         $this->assertArrayNotHasKey('_cache', $first);
         $this->assertSame($first, $second);
-        $this->assertSame(['/catalogue/nuggets/n-1', '/catalogue/nuggets/n-1'], $naas->services());
-        $this->assertSame([null, null], array_column($naas->calls, 'params'));
+        $this->assertSame(['/nuggets', '/nuggets'], $naas->services());
+        $asked = ['nugget_id' => 'n-1', 'is_default_version' => 'true', 'include' => 'entities'];
+        $this->assertSame([$asked, $asked], array_column($naas->calls, 'params'));
     }
 
     /**

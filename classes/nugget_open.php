@@ -41,7 +41,7 @@ class nugget_open {
     public const CACHE_AREA = 'nugget_open';
 
     /**
-     * GET /catalogue/nuggets/{id} body: payload {nugget, entities}.
+     * Body of naas_client::catalogue_nugget(): payload {nugget, entities}.
      *
      * Only a body with a Nugget is kept: any other answer (empty, HTML, no Nugget) is
      * returned as it is and asked again on the next opening.

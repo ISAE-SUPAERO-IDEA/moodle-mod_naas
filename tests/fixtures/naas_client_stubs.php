@@ -65,6 +65,24 @@ trait naas_client_stubs {
     }
 
     /**
+     * NaaS body of GET /nuggets?nugget_id=…&is_default_version=true&include=entities for one Nugget.
+     *
+     * @param array $nugget The default version.
+     * @param array $entities Structures, persons and domains it names.
+     * @return string
+     */
+    private static function nugget_list(array $nugget, array $entities = []): string {
+        return json_encode(['payload' => [
+            'items' => [$nugget],
+            'aggregations' => new \stdClass(),
+            'page' => 0,
+            'pages' => 1,
+            'results_count' => 1,
+            'entities' => (object) $entities,
+        ]], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
      * Client stub answering each request with $route($service, $params).
      *
      * @param callable $route fn(string $service, array $params): string, may throw like the real client.

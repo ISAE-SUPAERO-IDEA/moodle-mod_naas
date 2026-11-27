@@ -24,10 +24,6 @@
 
 namespace mod_naas;
 
-defined('MOODLE_INTERNAL') || die();
-
-require_once(__DIR__ . '/fixtures/routing_naas_client.php');
-
 #[\PHPUnit\Framework\Attributes\CoversClass(\mod_naas\naas_client::class)]
 /**
  * Tests for naas_client::create(), the default curl client, the query string and the NaaS error codes.
@@ -164,41 +160,24 @@ final class naas_client_transport_test extends \advanced_testcase {
     }
 
     /**
-     * The 404 problem document of a NaaS without the catalogue routes.
-     *
-     * @param string $path
-     * @return string
+     * A NaaS that does not know include=entities answers the search without them: it must be updated.
      */
-    private static function no_route(string $path): string {
-        return json_encode([
-            'type' => 'about:blank',
-            'title' => 'Not Found',
-            'status' => 404,
-            'detail' => 'No endpoint matches GET /api' . $path,
-            'instance' => '/api' . $path,
-        ], JSON_UNESCAPED_SLASHES);
-    }
-
-    /**
-     * A 404 on the search means this NaaS has no catalogue routes: a search has no resource to miss.
-     */
-    public function test_catalogue_search_reports_a_missing_route(): void {
-        $body = self::no_route('/catalogue/search');
-        $client = $this->client_answering(404, $body);
+    public function test_catalogue_search_without_entities_reports_an_old_naas(): void {
+        $client = $this->client_answering(200, '{"payload":{"items":[],"aggregations":{},"results_count":0}}');
 
         $e = $this->error_of(function () use ($client) {
             $client->catalogue_search(['page_size' => 1]);
         });
 
         $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode);
-        $this->assertSame(['code' => 404, 'error' => $body, 'is_naas_api' => true], json_decode($e->debuginfo, true));
+        $this->assertStringContainsString('GET /nuggets/search answered without entities', $e->debuginfo);
         $this->assertStringContainsString('NaaS must be updated', get_string('error:naas_api:catalogue_unavailable', 'naas'));
     }
 
     /**
-     * Other search failures, the empty 500 of an older NaaS included, are passed on unchanged.
+     * NaaS errors on the search are passed on unchanged.
      */
-    public function test_catalogue_search_passes_other_errors_on(): void {
+    public function test_catalogue_search_passes_errors_on(): void {
         $client = $this->client_answering(500, '');
 
         $e = $this->error_of(function () use ($client) {
@@ -209,45 +188,28 @@ final class naas_client_transport_test extends \advanced_testcase {
     }
 
     /**
-     * A 404 with a body on the Nugget route means the route is missing; an empty 404 means the Nugget is gone.
+     * The Nugget list: no entities means an old NaaS, no item means no default version.
      */
-    public function test_catalogue_nugget_tells_a_missing_route_from_a_missing_nugget(): void {
-        $body = self::no_route('/catalogue/nuggets/n-1');
-        $client = $this->client_answering(404, $body);
+    public function test_catalogue_nugget_tells_an_old_naas_from_a_missing_nugget(): void {
+        $client = $this->client_answering(200, '{"payload":{"items":[{"nugget_id":"n-1"}],"aggregations":{}}}');
         $e = $this->error_of(function () use ($client) {
             $client->catalogue_nugget('n-1');
         });
         $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode);
-        $this->assertSame(['code' => 404, 'error' => $body, 'is_naas_api' => true], json_decode($e->debuginfo, true));
+        $this->assertStringContainsString('GET /nuggets answered without entities', $e->debuginfo);
 
-        foreach (['', " \n"] as $empty) {
-            $client = $this->client_answering(404, $empty);
-            $e = $this->error_of(function () use ($client) {
-                $client->catalogue_nugget('n-1');
-            });
-            $this->assertSame('error:naas_api:not_found', $e->errorcode);
-        }
+        $client = $this->client_answering(200, '{"payload":{"items":[],"entities":{"structures":{}}}}');
+        $e = $this->error_of(function () use ($client) {
+            $client->catalogue_nugget('n-1');
+        });
+        $this->assertSame('error:naas_api:not_found', $e->errorcode);
+        $this->assertSame('No default version of Nugget n-1', $e->debuginfo);
 
         $client = $this->client_answering(500, '');
         $e = $this->error_of(function () use ($client) {
             $client->catalogue_nugget('n-1');
         });
         $this->assertSame('error:naas_api:unknown', $e->errorcode);
-    }
-
-    /**
-     * A "not found" without debug information (fake NaaS, other client) is a missing Nugget.
-     */
-    public function test_catalogue_nugget_without_debug_information_is_a_missing_nugget(): void {
-        $client = new routing_naas_client(function () {
-            throw routing_naas_client::naas_error('error:naas_api:not_found');
-        });
-
-        $e = $this->error_of(function () use ($client) {
-            $client->catalogue_nugget('n-1');
-        });
-
-        $this->assertSame('error:naas_api:not_found', $e->errorcode);
     }
 
     /**

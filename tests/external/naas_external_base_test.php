@@ -40,7 +40,7 @@ require_once(__DIR__ . '/../fixtures/naas_external_base_test_proxy.php');
  * @covers \mod_naas\external\naas_external_base
  */
 final class naas_external_base_test extends \advanced_testcase {
-    // Nugget with its names (GET /catalogue/nuggets/{id}).
+    // Nugget with its names (naas_client::catalogue_nugget()).
 
     /**
      * The Nugget comes out of the payload wrapper with the labels added to it.

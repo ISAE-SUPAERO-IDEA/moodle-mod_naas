@@ -65,15 +65,15 @@ class behat_naas_client extends naas_client {
         if ($path === '/auth') {
             return self::payload(['login' => 'behat', 'name' => 'Behat']);
         }
-        if ($path === '/catalogue/search') {
-            return self::payload(self::search_with_entities($catalogue, $query));
-        }
-        if (preg_match('#^/catalogue/nuggets/([^/]+)$#', $path, $m)) {
-            $nugget = self::find_nugget($catalogue['nuggets'], rawurldecode($m[1]));
-            return self::payload(['nugget' => $nugget, 'entities' => self::entities($catalogue, [$nugget], [])]);
-        }
+        $withentities = ($query['include'] ?? '') === 'entities';
         if ($path === '/nuggets/search') {
-            return self::payload(self::search($catalogue['nuggets'], $query));
+            $result = self::search($catalogue['nuggets'], $query);
+            return self::payload($withentities ? self::with_entities($catalogue, $result, $query) : $result);
+        }
+        if ($path === '/nuggets' && isset($query['nugget_id'])) {
+            $nugget = self::find_nugget($catalogue['nuggets'], (string) $query['nugget_id']);
+            $result = ['items' => [$nugget], 'aggregations' => [], 'results_count' => 1];
+            return self::payload($withentities ? self::with_entities($catalogue, $result, ['page_size' => 1]) : $result);
         }
         if (preg_match('#^/nuggets/([^/]+)/(default_version|lti)$#', $path, $m)) {
             $nugget = self::find_nugget($catalogue['nuggets'], rawurldecode($m[1]));
@@ -137,14 +137,14 @@ class behat_naas_client extends naas_client {
     }
 
     /**
-     * GET /catalogue/search: the search, its six facets and the entities they name.
+     * A Nugget list asked with include=entities: paging and the entities its Nuggets and facets name.
      *
      * @param array $catalogue
+     * @param array $result Nugget list
      * @param array $query
      * @return array
      */
-    private static function search_with_entities(array $catalogue, array $query): array {
-        $result = self::search($catalogue['nuggets'], $query);
+    private static function with_entities(array $catalogue, array $result, array $query): array {
         $size = max(1, (int) ($query['page_size'] ?? 9));
         $result['page'] = max(0, (int) ($query['page'] ?? 0));
         $result['pages'] = (int) ceil($result['results_count'] / $size);

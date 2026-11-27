@@ -96,13 +96,14 @@ final class view_nugget_test extends \advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
         $this->setAdminUser();
         $client = $this->routing_client(function (): string {
-            return '{"payload":{"nugget":{"nugget_id":"n-1","name":"Wings"},"entities":{}}}';
+            return self::nugget_list(['nugget_id' => 'n-1', 'name' => 'Wings']);
         });
 
         $result = json_decode($this->proxy_using($client)::execute($naas->cmid), true);
 
         $this->assertSame('Wings', $result['name']);
-        $this->assertSame(['/catalogue/nuggets/' . $naas->nugget_id], $client->services());
+        $this->assertSame(['/nuggets'], $client->services());
+        $this->assertSame($naas->nugget_id, $client->calls[0]['params']['nugget_id']);
     }
 
     /**
@@ -118,7 +119,7 @@ final class view_nugget_test extends \advanced_testcase {
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
         $this->setGuestUser();
         $client = $this->routing_client(function (): string {
-            return '{"payload":{"nugget":{"nugget_id":"n-1","name":"Wings"},"entities":{}}}';
+            return self::nugget_list(['nugget_id' => 'n-1', 'name' => 'Wings']);
         });
 
         $result = json_decode($this->proxy_using($client)::execute($naas->cmid), true);
@@ -170,7 +171,7 @@ final class view_nugget_test extends \advanced_testcase {
     }
 
     /**
-     * NaaS 404 on the default version means the Nugget was unpublished or deleted.
+     * No default version in NaaS means the Nugget was unpublished or deleted.
      */
     public function test_view_nugget_reports_a_missing_nugget(): void {
         $this->resetAfterTest(true);
@@ -181,7 +182,7 @@ final class view_nugget_test extends \advanced_testcase {
         $this->setUser($user);
 
         $client = $this->routing_client(function (): string {
-            throw new \moodle_exception('error:naas_api:not_found', 'naas', '', null, '{"code":404,"error":""}');
+            return '{"payload":{"items":[],"aggregations":{},"results_count":0,"entities":{}}}';
         });
         try {
             $this->proxy_using($client)::execute($naas->cmid);
@@ -190,12 +191,12 @@ final class view_nugget_test extends \advanced_testcase {
             $this->assertSame('error_nugget_not_found', $e->errorcode);
             // With debugging on, Moodle appends the debug info to the message.
             $this->assertStringStartsWith(get_string('error_nugget_not_found', 'naas'), $e->getMessage());
-            $this->assertSame('{"code":404,"error":""}', $e->debuginfo);
+            $this->assertSame('No default version of Nugget ' . $naas->nugget_id, $e->debuginfo);
         }
     }
 
     /**
-     * A NaaS without the catalogue routes is reported as such, not as a missing Nugget.
+     * A NaaS that ignores include=entities is reported as such, not as a missing Nugget.
      */
     public function test_view_nugget_reports_a_naas_without_the_catalogue(): void {
         $this->resetAfterTest(true);
@@ -204,21 +205,16 @@ final class view_nugget_test extends \advanced_testcase {
         $user = $this->getDataGenerator()->create_user();
         $this->getDataGenerator()->enrol_user($user->id, $course->id, 'student');
         $this->setUser($user);
-        $debuginfo = json_encode([
-            'code' => 404,
-            'error' => '{"title":"Not Found","status":404,"detail":"No endpoint matches GET /api/catalogue/nuggets/x"}',
-            'is_naas_api' => true,
-        ]);
 
-        $client = $this->routing_client(function () use ($debuginfo): string {
-            throw new \moodle_exception('error:naas_api:not_found', 'naas', '', null, $debuginfo);
+        $client = $this->routing_client(function (): string {
+            return '{"payload":{"items":[],"aggregations":{},"results_count":0}}';
         });
         try {
             $this->proxy_using($client)::execute($naas->cmid);
             $this->fail('A NaaS without the catalogue must be reported');
         } catch (\moodle_exception $e) {
             $this->assertSame('error:naas_api:catalogue_unavailable', $e->errorcode);
-            $this->assertSame($debuginfo, $e->debuginfo);
+            $this->assertStringContainsString('GET /nuggets answered without entities', $e->debuginfo);
         }
     }
 
@@ -253,10 +249,10 @@ final class view_nugget_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course();
         $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
         $client = $this->routing_client(function (string $service): string {
-            return json_encode(['payload' => [
-                'nugget' => ['nugget_id' => 'n-1', 'version_id' => 'v-1', 'name' => 'Wings'],
-                'entities' => ['persons' => ['enc' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']]],
-            ]]);
+            return self::nugget_list(
+                ['nugget_id' => 'n-1', 'version_id' => 'v-1', 'name' => 'Wings'],
+                ['persons' => ['enc' => ['firstname' => 'Ada', 'lastname' => 'Lovelace']]]
+            );
         });
         $proxy = $this->proxy_using($client);
 
@@ -268,7 +264,7 @@ final class view_nugget_test extends \advanced_testcase {
             $this->assertSame('Wings', $result['name']);
             $this->assertSame('Lovelace', $result['entities']['persons']['enc']['lastname']);
         }
-        $this->assertSame(['/catalogue/nuggets/' . $naas->nugget_id], $client->services());
+        $this->assertSame(['/nuggets'], $client->services());
     }
 
     /**
@@ -286,7 +282,7 @@ final class view_nugget_test extends \advanced_testcase {
             if (substr($service, -4) === '/lti') {
                 return '{"payload":{"url":"https://player.example/lti","key":"k","secret":"s"}}';
             }
-            return '{"payload":{"nugget":{"nugget_id":"n-1","version_id":"v-1"},"entities":{}}}';
+            return self::nugget_list(['nugget_id' => 'n-1', 'version_id' => 'v-1']);
         });
 
         $this->proxy_using($client)::execute($naas->cmid);
@@ -294,7 +290,7 @@ final class view_nugget_test extends \advanced_testcase {
 
         $this->assertStringContainsString('https://player.example/lti', $output);
         $this->assertSame(
-            ['/catalogue/nuggets/' . $naas->nugget_id, '/nuggets/' . $naas->nugget_id . '/lti'],
+            ['/nuggets', '/nuggets/' . $naas->nugget_id . '/lti'],
             $client->services()
         );
     }

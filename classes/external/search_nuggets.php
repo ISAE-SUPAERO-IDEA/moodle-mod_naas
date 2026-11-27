@@ -25,7 +25,7 @@
 namespace mod_naas\external;
 
 /**
- * Search the NaaS catalogue live: one GET /catalogue/search per call.
+ * Search the NaaS catalogue live: one GET /nuggets/search with include=entities per call.
  * @license http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
@@ -113,8 +113,8 @@ class search_nuggets extends naas_external_base {
     /**
      * Search nuggets method.
      *
-     * One NaaS call returns the page of cards, the six facets of the catalogue and
-     * the producers, authors and domains they name (GET /catalogue/search).
+     * One NaaS call returns the page of Nuggets, the facets and the producers, authors
+     * and domains they name; the widget gets the cards and the six facets of the catalogue.
      *
      * @param int $courseid
      * @param array $searchoptions
@@ -140,7 +140,7 @@ class search_nuggets extends naas_external_base {
         self::release_session();
         $naas = static::make_naas_client($config);
         return \mod_naas\catalogue_filters::constrain_search_json(
-            self::sanitise_json_response($naas->catalogue_search($options)),
+            \mod_naas\catalogue_response::search_json($naas->catalogue_search($options)),
             $config
         );
     }

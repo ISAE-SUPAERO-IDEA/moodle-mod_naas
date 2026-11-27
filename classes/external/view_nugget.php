@@ -87,9 +87,9 @@ class view_nugget extends naas_external_base {
                 \mod_naas\nugget_open::catalogue_json((string) $naasinstance->nugget_id, $config, $naas)
             );
         } catch (\moodle_exception $e) {
-            // NaaS answers 404 (empty body) when the Nugget was unpublished or deleted:
+            // NaaS has no default version of a Nugget that was unpublished or deleted:
             // tell the learner that, not a generic "resource not found". A NaaS without
-            // the catalogue routes (error:naas_api:catalogue_unavailable) is passed on as is.
+            // the catalogue entities (error:naas_api:catalogue_unavailable) is passed on as is.
             if ($e->errorcode === 'error:naas_api:not_found') {
                 throw new \moodle_exception('error_nugget_not_found', 'naas', '', null, $e->debuginfo);
             }
