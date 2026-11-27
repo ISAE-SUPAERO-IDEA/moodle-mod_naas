@@ -26,13 +26,14 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 ### Security
 - The NaaS debug log no longer prints the site configuration (it included the database and NaaS passwords)
 - The Nugget sent to the browser no longer carries the account fields `owner`, `last_contributor` and the licence creators
+- The catalogue sent to the browser keeps only the card of each Nugget and the six filters: the plugin, not NaaS, now chooses what leaves Moodle
 - The page size of a search is capped at 50, and Nugget ids are encoded in the NaaS URLs
 
 ### Accessibility
 - The search field has an accessible name, the filter buttons say whether their list is open, the focus moves to the search field after "Replace", and the language selector of the Nugget page has a label
 
 ### Upgrade notes
-- **Needs a NaaS API with the `/api/catalogue` routes** (NaaS branch `feat/naas-api/moodle-catalogue`) and the Nuxeo bundle that carries the `nugget_catalogue_search` page provider (the six filters of the catalogue, up to 100 producers). Deploy NaaS first: the Nuxeo bundle, then the API, then this version
+- **Needs a NaaS API that accepts `include=entities` on `/api/nuggets` and `/api/nuggets/search`** (NaaS branch `feat/naas-api/moodle-catalogue`) and the Nuxeo bundle whose `nugget_search` returns up to 100 producers. Deploy NaaS first: the Nuxeo bundle, then the API, then this version
 - When NaaS cannot be reached, the catalogue shows an error with a Retry button instead of the cached copy
 - "Test connection" only tests the connection; it no longer stores anything. It now runs a catalogue search with the site filters, and says so when the NaaS server is too old to offer the catalogue (the same message replaces "Nugget not found" for teachers and learners in that case)
 
