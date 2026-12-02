@@ -197,7 +197,7 @@ class media_proxy {
         [$path, $querystring] = array_pad(explode('?', $url, 2), 2, '');
         parse_str($querystring, $query);
         unset($query['width'], $query['height']);
-        // Moodle sets arg_separator.output to '&amp;': give the separator explicitly.
+        // Moodle up to 5.1 sets arg_separator.output to '&amp;': give the separator explicitly.
         return $path . '?' . http_build_query($size + $query, '', '&');
     }
 

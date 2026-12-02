@@ -32,6 +32,11 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 ### Accessibility
 - The search field has an accessible name, the filter buttons say whether their list is open, the focus moves to the search field after "Replace", and the language selector of the Nugget page has a label
 
+### Chore
+- Supported Moodle versions declared: 4.1 to 5.2
+- CI: Moodle 5.1 (PHP 8.2) and 5.2 (PHP 8.4) added to the test matrix, on PostgreSQL 16; the other jobs keep PostgreSQL 14
+- Tests: the test data generator declares its nullable parameter (the implicit form is deprecated on PHP 8.4), and the query string test no longer relies on Moodle's `arg_separator.output` (`&amp;` up to Moodle 5.1, `&` from 5.2)
+
 ### Upgrade notes
 - **Needs a NaaS API that accepts `include=entities` on `/api/nuggets` and `/api/nuggets/search`** (NaaS branch `feat/naas-api/moodle-catalogue`) and the Nuxeo bundle whose `nugget_search` returns up to 100 producers. Deploy NaaS first: the Nuxeo bundle, then the API, then this version
 - When NaaS cannot be reached, the catalogue shows an error with a Retry button instead of the cached copy

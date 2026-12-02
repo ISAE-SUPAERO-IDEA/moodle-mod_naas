@@ -86,24 +86,31 @@ final class naas_client_transport_test extends \advanced_testcase {
     }
 
     /**
-     * Several query parameters are joined with '&', whatever Moodle's arg_separator.output is.
+     * Several query parameters are joined with '&', whatever PHP's arg_separator.output is.
+     *
+     * Moodle up to 5.1 sets it to '&amp;' and Moodle 5.2 keeps PHP's '&': the test sets '&amp;'
+     * itself, so it checks the client on every Moodle version.
      */
     public function test_request_raw_joins_query_parameters_with_an_ampersand(): void {
-        $this->assertSame('&amp;', ini_get('arg_separator.output'), 'Moodle escapes the separator by default.');
-        $curl = $this->createMock(\curl::class);
-        $curl->expects($this->once())->method('get')
-            ->with('https://api.naas.example/api/structures?is_producer=true&page_size=100&page=1')
-            ->willReturn('{"payload":[]}');
-        $curl->method('get_info')->willReturn(['http_code' => 200]);
-        $curl->method('get_errno')->willReturn(0);
-        $client = new naas_client($this->config(), function () use ($curl) {
-            return $curl;
-        });
+        $previous = ini_set('arg_separator.output', '&amp;');
+        try {
+            $curl = $this->createMock(\curl::class);
+            $curl->expects($this->once())->method('get')
+                ->with('https://api.naas.example/api/structures?is_producer=true&page_size=100&page=1')
+                ->willReturn('{"payload":[]}');
+            $curl->method('get_info')->willReturn(['http_code' => 200]);
+            $curl->method('get_errno')->willReturn(0);
+            $client = new naas_client($this->config(), function () use ($curl) {
+                return $curl;
+            });
 
-        $this->assertSame(
-            '{"payload":[]}',
-            $client->request_raw('GET', '/structures', null, ['is_producer' => 'true', 'page_size' => 100, 'page' => 1])
-        );
+            $this->assertSame(
+                '{"payload":[]}',
+                $client->request_raw('GET', '/structures', null, ['is_producer' => 'true', 'page_size' => 100, 'page' => 1])
+            );
+        } finally {
+            ini_set('arg_separator.output', $previous);
+        }
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('naas_error_provider')]

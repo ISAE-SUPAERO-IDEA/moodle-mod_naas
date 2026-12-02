@@ -278,7 +278,7 @@ class naas_client {
      *
      * A list (keys 0, 1, ...) becomes the same parameter repeated: producers=a&producers=b.
      * Each pair is encoded by http_build_query() (spaces as +, booleans as 1/0, null left out),
-     * joined with '&' since Moodle sets arg_separator.output to '&amp;'.
+     * joined with '&' since Moodle up to 5.1 sets arg_separator.output to '&amp;'.
      *
      * @param array $params
      * @return string

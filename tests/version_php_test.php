@@ -51,7 +51,7 @@ final class version_php_test extends advanced_testcase {
         // Moodle 4.1, the oldest branch of the CI matrix and the lower bound of $plugin->supported.
         $this->assertSame(2022112800, (int) $plugin->requires);
         // Keep in line with the Moodle branches of the CI matrix (.github/workflows/ci.yml).
-        $this->assertSame([401, 500], $plugin->supported);
+        $this->assertSame([401, 502], $plugin->supported);
         $this->assertSame(0, (int) $plugin->cron);
         $this->assertSame(MATURITY_STABLE, $plugin->maturity);
 
