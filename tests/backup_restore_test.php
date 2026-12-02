@@ -191,7 +191,12 @@ final class backup_restore_test extends \advanced_testcase {
             ['course' => $course->id, 'nugget_id' => 'nugget-to-copy'] + self::SETTINGS
         );
 
-        $newcm = duplicate_module($course, get_fast_modinfo($course)->get_cm($naas->cmid));
+        // Moodle 5.2 deprecates duplicate_module() for the course format's cmactions::duplicate().
+        if (method_exists(\core_courseformat\local\cmactions::class, 'duplicate')) {
+            $newcm = \core_courseformat\formatactions::cm($course->id)->duplicate($naas->cmid);
+        } else {
+            $newcm = duplicate_module($course, get_fast_modinfo($course)->get_cm($naas->cmid));
+        }
         $copy = $DB->get_record('naas', ['id' => $newcm->instance], '*', MUST_EXIST);
 
         $this->assertSame('nugget-to-copy', $copy->nugget_id);

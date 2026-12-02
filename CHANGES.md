@@ -35,7 +35,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 ### Chore
 - Supported Moodle versions declared: 4.1 to 5.2
 - CI: Moodle 5.1 (PHP 8.2) and 5.2 (PHP 8.4) added to the test matrix, on PostgreSQL 16; the other jobs keep PostgreSQL 14
-- Tests: the test data generator declares its nullable parameter (the implicit form is deprecated on PHP 8.4), and the query string test no longer relies on Moodle's `arg_separator.output` (`&amp;` up to Moodle 5.1, `&` from 5.2)
+- Tests: the test data generator declares its nullable parameter (the implicit form is deprecated on PHP 8.4), the query string test no longer relies on Moodle's `arg_separator.output` (`&amp;` up to Moodle 5.1, `&` from 5.2), and the duplication test uses `cmactions::duplicate()` where Moodle 5.2 deprecates `duplicate_module()`
 
 ### Upgrade notes
 - **Needs a NaaS API that accepts `include=entities` on `/api/nuggets` and `/api/nuggets/search`** (NaaS branch `feat/naas-api/moodle-catalogue`) and the Nuxeo bundle whose `nugget_search` returns up to 100 producers. Deploy NaaS first: the Nuxeo bundle, then the API, then this version
