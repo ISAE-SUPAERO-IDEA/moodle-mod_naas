@@ -22,6 +22,7 @@
  * @author John Tranier
  * @author Bruno Ilponse
  */
+
 namespace mod_naas\external;
 
 // @codeCoverageIgnoreStart

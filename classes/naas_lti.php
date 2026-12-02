@@ -20,6 +20,7 @@
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
  */
+
 namespace mod_naas;
 
 /**

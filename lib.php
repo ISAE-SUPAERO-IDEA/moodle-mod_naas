@@ -432,11 +432,13 @@ function naas_extend_settings_navigation(settings_navigation $settings, navigati
 function naas_grade_item_update($nugget, $grades = null) {
     global $CFG;
 
-    if (!function_exists('grade_update')) { // Workaround for buggy PHP versions.
+    // Workaround for buggy PHP versions.
+    if (!function_exists('grade_update')) {
         require_once($CFG->libdir . '/gradelib.php'); // @codeCoverageIgnore
     }
 
-    if (property_exists($nugget, 'cm_id')) { // It may not be always present.
+    // The course module id may not be always present.
+    if (property_exists($nugget, 'cm_id')) {
         $params = ['itemname' => $nugget->name, 'idnumber' => $nugget->cm_id];
     } else {
         $params = ['itemname' => $nugget->name];

@@ -198,7 +198,7 @@ final class xapi_test extends advanced_testcase {
         $naas    = $this->getDataGenerator()->create_module('naas', ['course' => $course->id]);
         $this->setUser($user);
 
-        // Valid JSON, exactly 4 096 bytes: {"a":"x…x"}.
+        // Valid JSON of exactly 4 096 bytes: one key whose value is a run of x.
         $exactsize = '{"a":"' . str_repeat('x', 4096 - 8) . '"}';
         $this->assertSame(4096, strlen($exactsize));
 

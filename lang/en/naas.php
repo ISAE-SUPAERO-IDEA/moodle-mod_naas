@@ -20,6 +20,7 @@
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
  */
+
 $string['about'] = 'About';
 $string['about_author'] = 'About the author';
 $string['about_title'] = 'About: {$a}';

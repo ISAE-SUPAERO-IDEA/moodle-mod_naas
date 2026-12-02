@@ -22,6 +22,7 @@
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
  */
+
 namespace mod_naas;
 
 /**
@@ -82,7 +83,8 @@ class mod_util {
                     $sectionnum = $mod->sectionnum;
                     $firstthissection = false;
                     if ($sectionflag) {
-                        if ($flag) { // Flag means selected mod was the last in the section.
+                        // Flag means selected mod was the last in the section.
+                        if ($flag) {
                             $lastsection = 'none';
                         } else {
                             $lastsection = $previousmod;
@@ -97,7 +99,8 @@ class mod_util {
                 'link' => new \moodle_url('/mod/' . $mod->modname . '/view.php', ['id' => $mod->id]),
                 'name' => \format_string($mod->name, true),
             ];
-            if ($flag) { // Current mod is the 'next' mod.
+            if ($flag) {
+                // Current mod is the 'next' mod.
                 $next = $thismod;
                 $flag = false;
             }

@@ -31,7 +31,8 @@ $u         = optional_param('u', 0, PARAM_INT);         // NaaS instance id.
 $redirect  = optional_param('redirect', 0, PARAM_BOOL);
 $forceview = optional_param('forceview', 0, PARAM_BOOL);
 
-if ($u) {  // Two ways to specify the module.
+// Two ways to specify the module.
+if ($u) {
     $naasinstance = $DB->get_record('naas', ['id' => $u], '*', MUST_EXIST);
     $cm = get_coursemodule_from_instance('naas', $naasinstance->id, $naasinstance->course, false, MUST_EXIST);
 } else {
