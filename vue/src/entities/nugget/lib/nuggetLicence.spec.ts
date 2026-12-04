@@ -69,23 +69,40 @@ describe("nuggetLicence", () => {
     expect(nuggetLicence({ license: 1 }, undefined, labels)).toEqual({
       name: "CC BY",
       rights: "",
+      codes: "",
     });
     expect(nuggetLicence({ license: 9 }, undefined, labels).name).toBe("9");
   });
 
   it("gives the institute's rights, with or without a legacy licence", () => {
-    const access_licences = [{ structure_id: "isae", rights: ["by", "nc"] }];
+    const access_licences = [
+      { structure_id: "isae", rights: ["by", "uu", "nc"] },
+    ];
     expect(nuggetLicence({ access_licences }, "isae", labels)).toEqual({
       name: "",
-      rights: "Attribution · NC",
+      rights: "Attribution · UU · NC",
+      codes: "NC / UU",
     });
     expect(
       nuggetLicence({ license: 1, access_licences }, "isae", labels)
-    ).toEqual({ name: "CC BY", rights: "Attribution · NC" });
+    ).toEqual({
+      name: "CC BY",
+      rights: "Attribution · UU · NC",
+      codes: "NC / UU",
+    });
+  });
+
+  it("spells commercial use, then access, in letters", () => {
+    const codes = (rights: string[]) =>
+      nuggetLicence({ access_licences: [{ rights }] }, undefined, labels).codes;
+    expect(codes(["by", "ru", "co"])).toBe("CO / RU");
+    expect(codes(["uu"])).toBe("UU");
+    expect(codes(["nc", "nd"])).toBe("NC");
+    expect(codes(["by", "nd"])).toBe("");
   });
 
   it("is empty when NaaS sends no licence", () => {
-    const empty = { name: "", rights: "" };
+    const empty = { name: "", rights: "", codes: "" };
     expect(nuggetLicence({}, "isae", labels)).toEqual(empty);
     expect(nuggetLicence({ license: "" }, "isae", labels)).toEqual(empty);
     expect(nuggetLicence({ license: null as never }, "isae", labels)).toEqual(

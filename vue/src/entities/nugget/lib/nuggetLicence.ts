@@ -26,22 +26,30 @@
 
 import type { AccessLicence, Nugget } from "@/shared/api";
 
-/** A Nugget's licence, both parts empty when NaaS sends none. */
+/** A Nugget's licence, every part empty when NaaS sends none. */
 export interface NuggetLicence {
   /** Name of the legacy numeric licence, for example "CC BY". */
   name: string;
   /** Rights granted to the institute, for example "Attribution · Non-commercial use". */
   rights: string;
+  /** Commercial-use and access rights in letters, for example "NC / UU". */
+  codes: string;
 }
+
+/** The rights shown in letters: commercial use (nc or co), then access (uu or ru). */
+const CODED_RIGHTS = [
+  ["nc", "co"],
+  ["uu", "ru"],
+];
 
 /**
  * Name of the legacy licence when NaaS still sends one, and the rights granted to
- * the configured institute.
+ * the configured institute, in words and in letters.
  *
  * @param nugget The Nugget
  * @param structureId Institute configured in the plugin (window.NAAS.structure_id)
  * @param labels config.labels.metadata
- * @returns The licence name and rights
+ * @returns The licence name, rights and codes
  */
 export function nuggetLicence(
   nugget: Pick<Nugget, "license" | "access_licences">,
@@ -53,13 +61,14 @@ export function nuggetLicence(
     legacy === undefined || legacy === null || legacy === ""
       ? ""
       : (labels[`license_${legacy}`] ?? String(legacy));
-  return {
-    name,
-    rights: rightsCaption(
-      licenceRights(nugget.access_licences, structureId),
-      labels
-    ),
-  };
+  const rights = licenceRights(nugget.access_licences, structureId);
+  const codes = CODED_RIGHTS.map((pair) =>
+    pair.find((right) => rights.includes(right))
+  )
+    .filter((right): right is string => right !== undefined)
+    .map((right) => right.toUpperCase())
+    .join(" / ");
+  return { name, rights: rightsCaption(rights, labels), codes };
 }
 
 /**

@@ -55,12 +55,11 @@
           {{ nugget.duration }}&thinsp;min
         </span>
         <span
-          v-if="licenceDetails"
+          v-if="licenceBadge"
           class="nugget-badge nugget-badge-license"
-          :class="{ 'nugget-badge--icon': !licence.name }"
+          aria-hidden="true"
         >
-          <i class="icon fa fa-id-card-o" aria-hidden="true" />
-          <span v-if="licence.name" aria-hidden="true">{{ licence.name }}</span>
+          {{ licenceBadge }}
         </span>
         <span
           v-if="locked"
@@ -73,7 +72,7 @@
           }}</span>
         </span>
         <!-- Shown while the licence badge is hovered; screen readers read it in place. -->
-        <span v-if="licenceDetails" class="nugget-tooltip">
+        <span v-if="licenceBadge" class="nugget-tooltip">
           <span class="nugget-tooltip-title">{{
             config.labels.metadata.license
           }}</span>
@@ -179,6 +178,8 @@ const description = computed(() => stripHtml(props.nugget.resume));
 const licence = computed(() =>
   nuggetLicence(props.nugget, config.structure_id, config.labels.metadata)
 );
+/** Badge text: the commercial-use and access letters, else the legacy licence name. */
+const licenceBadge = computed(() => licence.value.codes || licence.value.name);
 /** Tooltip text: the licence name and the rights granted to the institute. */
 const licenceDetails = computed(() =>
   [licence.value.name, licence.value.rights].filter(Boolean).join(" — ")
@@ -286,10 +287,8 @@ function truncate(text: string, length: number): string {
   color: #fff;
 }
 
-/* Icon-only badge (lock, licence without a name): round, the same height as
-   the duration badge. */
-.nugget-badge-locked,
-.nugget-badge--icon {
+/* Icon-only badge: a round lock, the same height as the duration badge. */
+.nugget-badge-locked {
   justify-content: center;
   min-width: 1.6rem;
   padding-inline: 0.4rem;
