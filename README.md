@@ -48,7 +48,7 @@ The main features of the Nuggets plugin are as follows:
 ## Installation
 
 ### Requirements
-- Moodle 4.1 to 5.2 (the CI tests 4.1, 4.4, 4.5, 5.0, 5.1 and 5.2)
+- Moodle 4.1 to 5.3 (the CI tests 4.1, 4.4, 4.5, 5.0, 5.1, 5.2 and 5.3)
 - PHP 7.4 (the plugin has been tested successfully up to PHP 8.4)
 
 ### Plugin settings

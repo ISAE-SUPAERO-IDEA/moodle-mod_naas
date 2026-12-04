@@ -68,6 +68,20 @@ class behat_mod_naas extends behat_base {
     }
 
     /**
+     * Check that the page shows a language string, in the wording of the Moodle version under test.
+     *
+     * Moodle 5.3 rewrote some core messages: activityiscurrentlyhidden was "Sorry, this activity is
+     * currently hidden" and became "Activity not available. You don't have access to this activity…".
+     *
+     * @Then /^I should see the "(?P<identifier>[a-z0-9_]+)" string of "(?P<component>[a-z0-9_]+)"$/
+     * @param string $identifier String identifier.
+     * @param string $component Component that defines the string ("core" for Moodle's own strings).
+     */
+    public function i_should_see_the_string_of(string $identifier, string $component): void {
+        $this->execute('behat_general::assert_page_contains_text', [get_string($identifier, $component)]);
+    }
+
+    /**
      * Check which NaaS Nugget a saved activity points to.
      *
      * @Then /^the naas activity "(?P<activityname>(?:[^"]|\\")*)" should use nugget "(?P<nuggetid>(?:[^"]|\\")*)"$/

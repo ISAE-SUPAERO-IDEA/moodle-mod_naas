@@ -27,7 +27,8 @@ Feature: NaaS plugin roles and capabilities
       | student1 | student     | Course       | C1        |
 
   Scenario: A user without mod/naas:view capability cannot see the NaaS activity
-    # Without mod/naas:view the activity counts as hidden: Moodle sends the user back to the course.
+    # Without mod/naas:view the activity counts as hidden: Moodle sends the user back to the course
+    # with its "activity hidden" message, whose wording changed in Moodle 5.3.
     When I am on the "Nugget A" "naas activity" page logged in as student1
-    Then I should see "Sorry, this activity is currently hidden"
+    Then I should see the "activityiscurrentlyhidden" string of "core"
     And "#naas_widget" "css_element" should not exist
