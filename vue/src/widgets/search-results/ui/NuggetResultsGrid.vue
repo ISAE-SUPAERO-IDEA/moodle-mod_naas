@@ -175,7 +175,7 @@ watch(
 .no-results {
   grid-column: 1 / -1;
   padding: 1.5rem 0;
-  color: #6c757d;
+  color: #5c636a; /* muted grey reaching 4.5:1 on white and on #f8f9fa (Moodle 5.3 forms) */
   text-align: center;
 }
 
