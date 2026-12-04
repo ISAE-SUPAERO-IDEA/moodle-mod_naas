@@ -21,71 +21,51 @@
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
  */
+
 defined('MOODLE_INTERNAL') || die();
 
 $functions = [
     'mod_naas_test_config' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'test_config',
+        'classname' => 'mod_naas\external\test_config',
+        'methodname' => 'execute',
         'description' => 'Test the plugin configuration',
         'type' => 'read',
         'ajax' => true,
         'capabilities' => 'mod/naas:admin',
     ],
     'mod_naas_get_nugget' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'get_nugget',
+        'classname' => 'mod_naas\external\get_nugget',
+        'methodname' => 'execute',
         'description' => 'Get a specific nugget',
         'type' => 'read',
         'ajax' => true,
+        'readonlysession' => true,
         'capabilities' => 'mod/naas:addinstance',
     ],
     'mod_naas_view_nugget' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'view_nugget',
+        'classname' => 'mod_naas\external\view_nugget',
+        'methodname' => 'execute',
         'description' => 'View a specific nugget',
         'type' => 'read',
         'ajax' => true,
         'capabilities' => 'mod/naas:view',
     ],
     'mod_naas_get_nugget_preview' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'get_nugget_preview',
+        'classname' => 'mod_naas\external\get_nugget_preview',
+        'methodname' => 'execute',
         'description' => 'Get preview URL for a nugget version',
         'type' => 'read',
         'ajax' => true,
+        'readonlysession' => true,
         'capabilities' => 'mod/naas:addinstance',
     ],
-    'mod_naas_get_domain' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'get_domain',
-        'description' => 'Get domain information',
-        'type' => 'read',
-        'ajax' => true,
-        'capabilities' => 'mod/naas:view',
-    ],
-    'mod_naas_get_structure' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'get_structure',
-        'description' => 'Get structure information',
-        'type' => 'read',
-        'ajax' => true,
-        'capabilities' => 'mod/naas:view',
-    ],
-    'mod_naas_get_person' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'get_person',
-        'description' => 'Get person information',
-        'type' => 'read',
-        'ajax' => true,
-        'capabilities' => 'mod/naas:view',
-    ],
     'mod_naas_search_nuggets' => [
-        'classname' => 'mod_naas\external\proxy_naas_api',
-        'methodname' => 'search_nuggets',
+        'classname' => 'mod_naas\external\search_nuggets',
+        'methodname' => 'execute',
         'description' => 'Search for nuggets',
         'type' => 'read',
         'ajax' => true,
+        'readonlysession' => true,
         'capabilities' => 'mod/naas:addinstance',
     ],
     'mod_naas_post_xapi_statement' => [

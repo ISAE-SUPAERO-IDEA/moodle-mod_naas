@@ -16,9 +16,13 @@
 
 namespace mod_naas;
 
+// @codeCoverageIgnoreStart
+// Runs once when the file is included, outside the class that the PHPUnit covers annotations attribute lines to.
 defined('MOODLE_INTERNAL') || die();
 
+global $CFG;
 require_once($CFG->libdir . '/filelib.php');
+// @codeCoverageIgnoreEnd
 
 /**
  * Enables interaction with a NaaS Server
@@ -28,6 +32,9 @@ require_once($CFG->libdir . '/filelib.php');
  * @package mod_naas
  */
 class naas_client {
+    /** Value of the include parameter that adds the names of structures, persons and domains to a Nugget list. */
+    public const INCLUDE_ENTITIES = 'entities';
+
     /**
      * Config
      * @var object
@@ -41,12 +48,53 @@ class naas_client {
     protected $debug;
 
     /**
+     * Optional factory that returns a curl-like client. Tests inject this so requests stay offline.
+     * @var callable|null
+     */
+    private $curlfactory;
+
+    /**
      * Initialize the NaaS client
      * @param object $config
+     * @param callable|null $curlfactory Returns an object with the curl methods this client uses
      */
-    public function __construct($config) {
+    public function __construct($config, ?callable $curlfactory = null) {
         $this->config = $config;
         $this->debug = property_exists($config, "naas_debug") ? $this->config->naas_debug : false;
+        $this->curlfactory = $curlfactory;
+    }
+
+    /**
+     * The client every caller should use.
+     *
+     * On a Behat test site this is a fake NaaS that answers from fixtures
+     * (tests/behat/fixtures), so acceptance tests never reach a real server.
+     *
+     * @param object $config Merged plugin and site configuration.
+     * @return naas_client
+     */
+    public static function create(object $config): naas_client {
+        global $CFG;
+        if (defined('BEHAT_SITE_RUNNING') && BEHAT_SITE_RUNNING) {
+            // @codeCoverageIgnoreStart
+            // Behat sites only (covered by the Behat suite): PHPUnit cannot define BEHAT_SITE_RUNNING in-process.
+            require_once($CFG->dirroot . '/mod/naas/tests/behat/fixtures/behat_naas_client.php');
+            return new behat_naas_client($config);
+            // @codeCoverageIgnoreEnd
+        }
+        return new naas_client($config);
+    }
+
+    /**
+     * Build the HTTP client for one request.
+     *
+     * @return object
+     */
+    private function new_curl() {
+        if ($this->curlfactory !== null) {
+            return ($this->curlfactory)();
+        }
+        return new \curl(['proxy' => true]);
     }
 
     /**
@@ -60,33 +108,45 @@ class naas_client {
     public function request_raw($protocol, $service, $data = null, $params = null) {
         $url = $this->config->naas_endpoint . $service;
         if ($params != null) {
-            // Remove indices from query params.
-            $query = preg_replace('/\%5B\d+\%5D/', '', http_build_query($params));
-            $url .= "?" . $query;
+            $query = self::query_string($params);
+            if ($query !== '') {
+                $url .= "?" . $query;
+            }
         }
 
-        // Log the request and config.
+        $timeout = property_exists($this->config, "naas_timeout") ? $this->config->naas_timeout : 30;
+
+        // Log the request and the connection settings. Never the configuration itself: it holds
+        // the whole site configuration, database and NaaS passwords included.
         if ($this->debug) {
             debugging("NAAS: Connecting to " . $url, DEBUG_DEVELOPER);
-            debugging("NAAS: Configuration: " . var_export($this->config, true), DEBUG_DEVELOPER);
+            debugging("NAAS: Configuration: " . json_encode([
+                'naas_endpoint' => $this->config->naas_endpoint,
+                'naas_username' => $this->config->naas_username ?? null,
+                'naas_structure_id' => $this->config->naas_structure_id ?? null,
+                'naas_timeout' => $timeout,
+                'naas_ssl_noverify' => !empty($this->config->naas_ssl_noverify),
+            ], JSON_UNESCAPED_SLASHES), DEBUG_DEVELOPER);
         }
 
-        $curl = new \curl(['proxy' => true]);
+        // Allow the password to be supplied via environment variable so production
+        // deployments can avoid storing the secret in the Moodle database.
+        $password = getenv('NAAS_API_PASSWORD') ?: $this->config->naas_password;
+
+        // SSL peer verification is enabled by default; disable only when explicitly
+        // configured (e.g. local dev environments with self-signed certificates).
+        $verifypeer = empty($this->config->naas_ssl_noverify);
+
+        $curl = $this->new_curl();
         $headers = [];
         $options = [
             'CURLOPT_RETURNTRANSFER' => true,
-            'CURLOPT_USERPWD' => $this->config->naas_username . ":" . $this->config->naas_password,
+            'CURLOPT_USERPWD' => $this->config->naas_username . ":" . $password,
             'CURLOPT_CONNECTTIMEOUT' => 10, // Connection timeout.
             'CURLOPT_HTTPPROXYTUNNEL' => false,
-            'CURLOPT_SSL_VERIFYPEER' => false,
+            'CURLOPT_SSL_VERIFYPEER' => $verifypeer,
+            'CURLOPT_TIMEOUT' => $timeout, // 30 seconds unless configured.
         ];
-
-        if (property_exists($this->config, "naas_timeout")) {
-            $options['CURLOPT_TIMEOUT'] = $this->config->naas_timeout;
-        } else {
-            // Set a default timeout of 30 seconds if not configured.
-            $options['CURLOPT_TIMEOUT'] = 30;
-        }
 
         if (property_exists($this->config, "naas_impersonate")) {
             $headers[] = "X-NaaS-Impersonate:" . $this->config->naas_impersonate;
@@ -132,13 +192,17 @@ class naas_client {
         $code = $info['http_code'] ?? 0;
         $errno = $curl->get_errno();
         $error = $curl->error;
-        $responseheaders = $curl->getResponse();
 
         $isnaasapi = false;
-        foreach ($responseheaders as $name => $value) {
-            if (strtolower((string)$name) === 'x-naas-api') {
-                $isnaasapi = true;
-                break;
+        if (method_exists($curl, 'getResponse')) {
+            $responseheaders = $curl->getResponse();
+            if (is_array($responseheaders)) {
+                foreach ($responseheaders as $name => $value) {
+                    if (strtolower((string) $name) === 'x-naas-api') {
+                        $isnaasapi = true;
+                        break;
+                    }
+                }
             }
         }
 
@@ -169,12 +233,14 @@ class naas_client {
                         // Surface a specific message when the configured institute
                         // (structure_id) is unknown, so the user gets actionable feedback.
                         $body = json_decode($response);
-                        if (
-                            is_object($body)
-                            && property_exists($body, "error_code")
-                            && $body->error_code === "error_structure_not_found"
-                        ) {
+                        $naaserror = (is_object($body) && property_exists($body, "error_code"))
+                            ? $body->error_code
+                            : null;
+                        if ($naaserror === "error_structure_not_found") {
                             $errormessage = "error:naas_api:invalid_structure";
+                        } else if ($naaserror === "error_nugget_not_found") {
+                            // Unpublished or deleted Nugget: say so instead of a generic failure.
+                            $errormessage = "error_nugget_not_found";
                         }
                         break;
                     case 401:
@@ -208,11 +274,35 @@ class naas_client {
     }
 
     /**
+     * Query string of a request.
+     *
+     * A list (keys 0, 1, ...) becomes the same parameter repeated: producers=a&producers=b.
+     * Each pair is encoded by http_build_query() (spaces as +, booleans as 1/0, null left out),
+     * joined with '&' since Moodle up to 5.1 sets arg_separator.output to '&amp;'.
+     *
+     * @param array $params
+     * @return string
+     */
+    private static function query_string(array $params): string {
+        $pairs = [];
+        foreach ($params as $key => $value) {
+            $values = (is_array($value) && $value === array_values($value)) ? $value : [$value];
+            foreach ($values as $item) {
+                $pair = http_build_query([$key => $item], '', '&');
+                if ($pair !== '') {
+                    $pairs[] = $pair;
+                }
+            }
+        }
+        return implode('&', $pairs);
+    }
+
+    /**
      * Send a request
      * @param string $protocol
      * @param string $service
-     * @param array $data
-     * @param array $params
+     * @param array|object|null $data
+     * @param array|null $params
      * @return mixed
      */
     public function request($protocol, $service, $data = null, $params = null) {
@@ -262,8 +352,8 @@ class naas_client {
 
     /**
      * Retrieve the LTI config of a nugget from the NaaS.
-     * @param int $nuggetid
-     * @param int $structureid
+     * @param string $nuggetid
+     * @param string|null $structureid Institute the launch is for; the configured one when null
      * @return array|mixed
      */
     public function get_nugget_lti_config($nuggetid, $structureid = null) {
@@ -272,20 +362,93 @@ class naas_client {
         }
         $protocol = "GET";
         $params = [ "structure_id" => $structureid ];
-        $service = "/nuggets/" . $nuggetid . "/lti";
+        $service = "/nuggets/" . rawurlencode($nuggetid) . "/lti";
         return $this->request($protocol, $service, null, $params);
     }
 
     /**
      * Retrieve data of a nugget from the NaaS.
-     * @param int $nuggetid
+     * @param string $nuggetid
      * @return array|mixed
      */
     public function get_nugget_data($nuggetid) {
         $protocol = "GET";
         $params = [ "nugget_id" => $nuggetid ];
-        $service = "/nuggets/" . $nuggetid . "/default_version";
+        $service = "/nuggets/" . rawurlencode($nuggetid) . "/default_version";
         return $this->request($protocol, $service, null, $params);
+    }
+
+    /**
+     * Search the catalogue: Nuggets, facets and the names they show, in one NaaS call
+     * (GET /nuggets/search with include=entities).
+     *
+     * @param array $params Search options; list values are sent as repeated parameters
+     * @return string JSON body: payload {items, aggregations, page, pages, results_count, entities}
+     * @throws \moodle_exception error:naas_api:catalogue_unavailable when this NaaS does not add the entities
+     */
+    public function catalogue_search(array $params): string {
+        $params['include'] = self::INCLUDE_ENTITIES;
+        $json = $this->request_raw('GET', '/nuggets/search', null, $params);
+        self::entities_list($json, '/nuggets/search');
+        return $json;
+    }
+
+    /**
+     * Default version of a Nugget and the names it shows, in one NaaS call
+     * (GET /nuggets with nugget_id, is_default_version and include=entities).
+     *
+     * @param string $nuggetid
+     * @return string JSON body: payload {nugget, entities}; NaaS's body as it is when it is not a Nugget list
+     * @throws \moodle_exception error:naas_api:not_found (no default version) or
+     *         error:naas_api:catalogue_unavailable (this NaaS does not add the entities)
+     */
+    public function catalogue_nugget(string $nuggetid): string {
+        $json = $this->request_raw('GET', '/nuggets', null, [
+            'nugget_id' => $nuggetid,
+            'is_default_version' => 'true',
+            'include' => self::INCLUDE_ENTITIES,
+        ]);
+        $list = self::entities_list($json, '/nuggets');
+        if ($list === null) {
+            return $json;
+        }
+        $nugget = $list->items[0] ?? null;
+        if (!is_object($nugget)) {
+            throw new \moodle_exception('error:naas_api:not_found', 'naas', '', null, 'No default version of Nugget ' . $nuggetid);
+        }
+        return json_encode(
+            ['payload' => ['nugget' => $nugget, 'entities' => $list->entities]],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    }
+
+    /**
+     * The content of a Nugget list asked with include=entities.
+     *
+     * A NaaS that does not know include ignores it and answers the list alone: the plugin
+     * cannot show the names of the producers, authors and domains, so it says NaaS must be updated.
+     *
+     * @param string $json NaaS body
+     * @param string $service Path asked, for the debug information
+     * @return object|null The list (payload unwrapped), null when the body is not a Nugget list
+     * @throws \moodle_exception error:naas_api:catalogue_unavailable for a Nugget list without entities
+     */
+    private static function entities_list(string $json, string $service): ?object {
+        $decoded = json_decode($json);
+        $list = (is_object($decoded) && is_object($decoded->payload ?? null)) ? $decoded->payload : $decoded;
+        if (!is_object($list) || !is_array($list->items ?? null)) {
+            return null;
+        }
+        if (!is_object($list->entities ?? null)) {
+            throw new \moodle_exception(
+                'error:naas_api:catalogue_unavailable',
+                'naas',
+                '',
+                null,
+                'GET ' . $service . ' answered without entities: include=' . self::INCLUDE_ENTITIES . ' is not supported'
+            );
+        }
+        return $list;
     }
 
     /**
