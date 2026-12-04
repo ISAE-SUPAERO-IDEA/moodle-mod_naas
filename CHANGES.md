@@ -7,7 +7,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 ### Feature
 - The Nugget catalogue is read live from NaaS: one call per screen (landing, each search, each filter, each page) returns the Nuggets, the filters and the names of their producers, authors and domains
 - Opening an activity reads the Nugget and its names in one call, shared for one minute by every learner of the site, together with its LTI configuration
-- The Nugget card shows a licence badge: hovering it shows the licence and the rights granted to your institute (Attribution, Non-commercial use…), until now only in the About sheet
+- The Nugget card shows the licence granted to your institute in letters, commercial use then access (for example `NC / UU` or `CO / RU`); hovering the badge spells out every right (Attribution, Non-commercial use…), until now only in the About sheet
 
 ### Removed
 - The catalogue cache (snapshot, cached searches, cached names, cached Nugget documents and images), the nightly task "Refresh the Nugget catalogue cache", the "Refresh cache" button and the "Nightly refresh limit" setting
@@ -38,7 +38,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 
 ### Chore
 - Supported Moodle versions declared: 4.1 to 5.3
-- The widget bundle is renamed `naas_widget-2026120400.js`, so that browsers load the new widget
+- The widget bundle is renamed `naas_widget-2026120401.js`, so that browsers load the new widget
 - CI: Moodle 5.1 (PHP 8.2, PostgreSQL 16), 5.2 (PHP 8.4, PostgreSQL 16) and 5.3 (PHP 8.3, PostgreSQL 17) added to the test matrix; the other jobs keep PostgreSQL 14
 - Tests: the test data generator declares its nullable parameter (the implicit form is deprecated on PHP 8.4), the query string test no longer relies on Moodle's `arg_separator.output` (`&amp;` up to Moodle 5.1, `&` from 5.2), the duplication test uses `cmactions::duplicate()` where Moodle 5.2 deprecates `duplicate_module()`, and the access scenario reads Moodle's "activity hidden" message from its strings (reworded in Moodle 5.3)
 
