@@ -645,6 +645,8 @@ final class lib_test extends advanced_testcase {
         naas_extend_settings_navigation($settings, $node);
 
         $this->assertNotNull($node->get('about'));
+        // The widget finds the entry by this link (Moodle 5.3 renders the navigation without data-key).
+        $this->assertSame('#naas-about', $node->get('about')->action->out(false));
     }
 
     /**

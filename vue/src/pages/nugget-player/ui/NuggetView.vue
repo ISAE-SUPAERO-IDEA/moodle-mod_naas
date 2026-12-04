@@ -162,19 +162,26 @@ const showAbout = ref(false);
 const showCompletion = ref(false);
 
 // Moodle ≥ 4.0 shows an About entry in the activity's secondary navigation
-// (lib.php, naas_extend_settings_navigation): it opens the dialog instead of
-// our own button, which only shows on pages without that navigation.
-const navAbout = document.querySelector<HTMLElement>(
-  ".secondary-navigation nav ul li[data-key=about] a"
+// (lib.php, naas_extend_settings_navigation, link "#naas-about"): it opens the
+// dialog instead of our own button, which only shows on pages without that entry.
+// Moodle 5.3 draws that navigation with React, maybe after this view mounts: the
+// entry is also found in the React props, and clicks are caught on the document.
+const NAV_ABOUT = '.secondary-navigation a[href$="#naas-about"]';
+const aboutButton = !document.querySelector(
+  `${NAV_ABOUT}, .secondary-navigation [data-react-props*="#naas-about"]`
 );
-const aboutButton = !navAbout;
 
 function openAboutFromNav(event: Event) {
+  if (!(event.target instanceof Element) || !event.target.closest(NAV_ABOUT)) {
+    return;
+  }
   event.preventDefault();
   showAbout.value = true;
 }
-onMounted(() => navAbout?.addEventListener("click", openAboutFromNav));
-onBeforeUnmount(() => navAbout?.removeEventListener("click", openAboutFromNav));
+onMounted(() => document.addEventListener("click", openAboutFromNav, true));
+onBeforeUnmount(() =>
+  document.removeEventListener("click", openAboutFromNav, true)
+);
 
 // Available synchronously — lets the browser open the TCP connection before the nugget API resolves.
 const preloadUrl = `launch.php?id=${config.cm_id}&triggerview=0`;

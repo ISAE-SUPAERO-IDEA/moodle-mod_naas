@@ -156,7 +156,7 @@ describe("NuggetView", () => {
   it("opens About from Moodle's secondary navigation instead of its own button", async () => {
     document.body.insertAdjacentHTML(
       "beforeend",
-      '<div class="secondary-navigation"><nav><ul><li data-key="about"><a href="#">About</a></li></ul></nav></div>'
+      '<div class="secondary-navigation"><nav><ul><li data-key="about"><a href="#naas-about">About</a></li></ul></nav></div>'
     );
     const { el, flush } = await mountView();
     expect(
@@ -182,6 +182,50 @@ describe("NuggetView", () => {
     const later = new MouseEvent("click", { bubbles: true, cancelable: true });
     link.dispatchEvent(later);
     expect(later.defaultPrevented).toBe(false);
+  });
+
+  it("opens About from Moodle 5.3's React navigation, drawn after the view mounts", async () => {
+    // Moodle 5.3 sends the entries as React props and draws the links later, without data-key.
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="secondary-navigation"><div data-react-component="@moodle/lms/core/nav/Nav"' +
+        ` data-react-props='{"items":[{"key":"about","href":"#naas-about"}]}'></div></div>`
+    );
+    const { el, flush } = await mountView();
+    expect(
+      Array.from(el.querySelectorAll("button")).some(
+        (b) => b.textContent?.trim() === "About"
+      )
+    ).toBe(false);
+
+    document
+      .querySelector("[data-react-component]")!
+      .insertAdjacentHTML(
+        "beforeend",
+        '<ul><li role="none"><a href="#naas-about"><span>About</span></a></li></ul>'
+      );
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector('a[href="#naas-about"] span')!.dispatchEvent(click);
+    await flush();
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "About: Aircraft design basics"
+    );
+  });
+
+  it("leaves the other clicks of the page alone", async () => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div class="secondary-navigation"><a href="#naas-about">About</a><a href="#other">Other</a></div>'
+    );
+    const { flush } = await mountView();
+    const other = new MouseEvent("click", { bubbles: true, cancelable: true });
+    document.querySelector('a[href="#other"]')!.dispatchEvent(other);
+    // A click whose target is the document itself, not an element.
+    document.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(other.defaultPrevented).toBe(false);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it("shows an error banner whose Retry calls Moodle again", async () => {

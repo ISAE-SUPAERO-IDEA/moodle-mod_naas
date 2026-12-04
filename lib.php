@@ -414,9 +414,11 @@ function naas_check_updates_since(cm_info $cm, $from, $filter = []) {
  * @since Moodle 4.0
  */
 function naas_extend_settings_navigation(settings_navigation $settings, navigation_node $naasnode) {
+    // The widget finds this entry by its #naas-about link and opens its About dialog: Moodle 5.3
+    // draws the secondary navigation with React, without the data-key of the older templates.
     $naasnode->add(
         get_string('about', 'naas'),
-        new moodle_url('#'),
+        new moodle_url('#naas-about'),
         navigation_node::TYPE_SETTING,
         null,
         'about'
