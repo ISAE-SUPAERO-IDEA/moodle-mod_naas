@@ -24,9 +24,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import NuggetPost from "./NuggetPost.vue";
 import { mountComponent, type Mounted } from "@/test/mountComponent";
-import { makeNugget, providers } from "@/test/widgetFixtures";
+import { makeConfig, makeNugget, providers } from "@/test/widgetFixtures";
 
 let mounted: Mounted | null = null;
+
+function tooltipText(el: HTMLElement): string | undefined {
+  return el
+    .querySelector(".nugget-tooltip")
+    ?.textContent?.replace(/\s+/g, " ")
+    .trim();
+}
 
 function mountPost(props: Record<string, unknown>): Mounted {
   mounted = mountComponent(NuggetPost, props, providers());
@@ -165,6 +172,45 @@ describe("NuggetPost", () => {
       nugget: makeNugget({ license: "" }),
     });
     expect(noLicense.querySelector(".nugget-badge-license")).toBeNull();
+    expect(noLicense.querySelector(".nugget-tooltip")).toBeNull();
+  });
+
+  it("explains the licence in a tooltip over its badge", () => {
+    const { el } = mountPost({ nugget: makeNugget() });
+    const badge = el.querySelector(".nugget-badge-license")!;
+    expect(badge.classList.contains("nugget-badge--icon")).toBe(false);
+    expect(tooltipText(el)).toBe("License CC BY");
+  });
+
+  it("shows the institute's licence rights behind an icon-only badge", () => {
+    const config = makeConfig({ structure_id: "isae" });
+    config.labels.metadata.license_right_by = "Attribution";
+    config.labels.metadata.license_right_nc = "Non-commercial use";
+    const access_licences = [
+      { structure_id: "other", rights: ["by", "co"] },
+      { structure_id: "isae", rights: ["by", "nc"] },
+    ];
+    mounted = mountComponent(
+      NuggetPost,
+      { nugget: makeNugget({ license: undefined, access_licences }) },
+      providers(config)
+    );
+    const badge = mounted.el.querySelector(".nugget-badge-license")!;
+    expect(badge.classList.contains("nugget-badge--icon")).toBe(true);
+    expect(badge.textContent?.trim()).toBe("");
+    expect(tooltipText(mounted.el)).toBe(
+      "License Attribution · Non-commercial use"
+    );
+
+    mounted.unmount();
+    mounted = mountComponent(
+      NuggetPost,
+      { nugget: makeNugget({ access_licences }) },
+      providers(config)
+    );
+    expect(tooltipText(mounted.el)).toBe(
+      "License CC BY — Attribution · Non-commercial use"
+    );
   });
 
   it("shows the plain-text description in the row layout only", () => {

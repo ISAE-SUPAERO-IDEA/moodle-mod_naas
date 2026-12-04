@@ -14,14 +14,14 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Tests for licenceRights() and rightsCaption().
+ * Tests for nuggetLicence(), licenceRights() and rightsCaption().
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 import { describe, expect, it } from "vitest";
-import { licenceRights, rightsCaption } from "./nuggetLicence";
+import { licenceRights, nuggetLicence, rightsCaption } from "./nuggetLicence";
 
 const licences = [
   { structure_id: "other", is_open_access: false, rights: ["by", "co"] },
@@ -59,5 +59,37 @@ describe("rightsCaption", () => {
         license_right_nc: "Non-commercial use",
       })
     ).toBe("Attribution · Non-commercial use · XX");
+  });
+});
+
+describe("nuggetLicence", () => {
+  const labels = { license_1: "CC BY", license_right_by: "Attribution" };
+
+  it("names the legacy licence, unknown codes as is", () => {
+    expect(nuggetLicence({ license: 1 }, undefined, labels)).toEqual({
+      name: "CC BY",
+      rights: "",
+    });
+    expect(nuggetLicence({ license: 9 }, undefined, labels).name).toBe("9");
+  });
+
+  it("gives the institute's rights, with or without a legacy licence", () => {
+    const access_licences = [{ structure_id: "isae", rights: ["by", "nc"] }];
+    expect(nuggetLicence({ access_licences }, "isae", labels)).toEqual({
+      name: "",
+      rights: "Attribution · NC",
+    });
+    expect(
+      nuggetLicence({ license: 1, access_licences }, "isae", labels)
+    ).toEqual({ name: "CC BY", rights: "Attribution · NC" });
+  });
+
+  it("is empty when NaaS sends no licence", () => {
+    const empty = { name: "", rights: "" };
+    expect(nuggetLicence({}, "isae", labels)).toEqual(empty);
+    expect(nuggetLicence({ license: "" }, "isae", labels)).toEqual(empty);
+    expect(nuggetLicence({ license: null as never }, "isae", labels)).toEqual(
+      empty
+    );
   });
 });

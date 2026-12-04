@@ -14,7 +14,8 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Licence of a Nugget for the configured institute, as shown in the About sheet.
+ * Licence of a Nugget for the configured institute, as shown in the About sheet
+ * and in the licence badge of the Nugget card.
  *
  * NaaS no longer fills `license`: each Nugget carries `access_licences`, one per
  * institute, with rights such as by, nc, nd, co, uu, ru.
@@ -23,7 +24,43 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import type { AccessLicence } from "@/shared/api";
+import type { AccessLicence, Nugget } from "@/shared/api";
+
+/** A Nugget's licence, both parts empty when NaaS sends none. */
+export interface NuggetLicence {
+  /** Name of the legacy numeric licence, for example "CC BY". */
+  name: string;
+  /** Rights granted to the institute, for example "Attribution · Non-commercial use". */
+  rights: string;
+}
+
+/**
+ * Name of the legacy licence when NaaS still sends one, and the rights granted to
+ * the configured institute.
+ *
+ * @param nugget The Nugget
+ * @param structureId Institute configured in the plugin (window.NAAS.structure_id)
+ * @param labels config.labels.metadata
+ * @returns The licence name and rights
+ */
+export function nuggetLicence(
+  nugget: Pick<Nugget, "license" | "access_licences">,
+  structureId: string | undefined,
+  labels: Record<string, string | undefined>
+): NuggetLicence {
+  const legacy = nugget.license;
+  const name =
+    legacy === undefined || legacy === null || legacy === ""
+      ? ""
+      : (labels[`license_${legacy}`] ?? String(legacy));
+  return {
+    name,
+    rights: rightsCaption(
+      licenceRights(nugget.access_licences, structureId),
+      labels
+    ),
+  };
+}
 
 /**
  * Rights of the licence granted to the institute, else of the open-access licence,

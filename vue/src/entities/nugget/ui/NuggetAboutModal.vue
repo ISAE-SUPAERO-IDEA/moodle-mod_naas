@@ -255,7 +255,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import { formatShortDate, fillLabel } from "@/shared/lib";
-import { licenceRights, rightsCaption } from "../lib/nuggetLicence";
+import { nuggetLicence } from "../lib/nuggetLicence";
 import { structureName } from "@/entities/catalogue/@x/nugget";
 import { useModalA11y } from "@/shared/ui";
 import { useNaasConfig } from "@/shared/config";
@@ -320,14 +320,12 @@ function bioOf(author: Person): string {
 
 /** Legacy numeric licence when NaaS still sends one, else the institute's licence rights. */
 const licenceText = computed(() => {
-  const legacy = props.nugget.license;
-  if (isShown(legacy)) {
-    return config.labels.metadata[`license_${legacy}`] ?? String(legacy);
-  }
-  return rightsCaption(
-    licenceRights(props.nugget.access_licences, config.structure_id),
+  const licence = nuggetLicence(
+    props.nugget,
+    config.structure_id,
     config.labels.metadata
   );
+  return licence.name || licence.rights;
 });
 
 const partnerName = computed(() => props.nugget.partner?.name?.trim() || "");

@@ -54,8 +54,13 @@
           <i class="icon fa fa-clock-o" aria-hidden="true" />
           {{ nugget.duration }}&thinsp;min
         </span>
-        <span v-if="licenseLabel" class="nugget-badge nugget-badge-license">
-          {{ licenseLabel }}
+        <span
+          v-if="licenceDetails"
+          class="nugget-badge nugget-badge-license"
+          :class="{ 'nugget-badge--icon': !licence.name }"
+        >
+          <i class="icon fa fa-id-card-o" aria-hidden="true" />
+          <span v-if="licence.name" aria-hidden="true">{{ licence.name }}</span>
         </span>
         <span
           v-if="locked"
@@ -66,6 +71,13 @@
           <span class="nugget-sr-only">{{
             config.labels.integration_code.locked
           }}</span>
+        </span>
+        <!-- Shown while the licence badge is hovered; screen readers read it in place. -->
+        <span v-if="licenceDetails" class="nugget-tooltip">
+          <span class="nugget-tooltip-title">{{
+            config.labels.metadata.license
+          }}</span>
+          {{ licenceDetails }}
         </span>
       </div>
     </div>
@@ -128,6 +140,7 @@
 <script setup lang="ts">
 import { ref, computed, useId } from "vue";
 import NuggetAboutModal from "./NuggetAboutModal.vue";
+import { nuggetLicence } from "../lib/nuggetLicence";
 import { useNaasConfig } from "@/shared/config";
 import { createMediaRouter } from "@/shared/api";
 import type { Nugget } from "@/shared/api";
@@ -163,13 +176,13 @@ const authorsNames = computed(() =>
 
 const description = computed(() => stripHtml(props.nugget.resume));
 
-const licenseLabel = computed(() => {
-  const raw = props.nugget.license;
-  if (raw === undefined || raw === null || raw === "") {
-    return "";
-  }
-  return config.labels.metadata[`license_${raw}`] ?? String(raw);
-});
+const licence = computed(() =>
+  nuggetLicence(props.nugget, config.structure_id, config.labels.metadata)
+);
+/** Tooltip text: the licence name and the rights granted to the institute. */
+const licenceDetails = computed(() =>
+  [licence.value.name, licence.value.rights].filter(Boolean).join(" — ")
+);
 
 function stripHtml(value?: string): string {
   const raw = (value ?? "").trim();
@@ -247,6 +260,7 @@ function truncate(text: string, length: number): string {
   position: absolute;
   bottom: 0.5rem;
   left: 0.5rem;
+  right: 0.5rem; /* the licence tooltip may take the width of the thumbnail */
   display: flex;
   gap: 0.35rem;
   flex-wrap: wrap;
@@ -272,21 +286,62 @@ function truncate(text: string, length: number): string {
   color: #fff;
 }
 
-/* Icon-only badge: a round lock, the same height as the duration badge. */
-.nugget-badge-locked {
+/* Icon-only badge (lock, licence without a name): round, the same height as
+   the duration badge. */
+.nugget-badge-locked,
+.nugget-badge--icon {
   justify-content: center;
   min-width: 1.6rem;
   padding-inline: 0.4rem;
 }
 
 /* Moodle's .icon gives every icon a fixed width and a right margin: the
-   badges and buttons space their icon with their own gap instead. */
+   badges and buttons space their icon with their own gap instead. Some themes
+   also colour .icon, which hides it on the dark badges: icons take the text
+   colour of their badge or button. */
 .nugget-badge .icon,
 .nugget-btn .icon {
   width: auto;
   height: auto;
   margin: 0;
   font-size: inherit;
+  color: inherit;
+}
+
+.nugget-badge-license {
+  cursor: help;
+}
+
+/* Licence tooltip: above the badges while the licence badge is hovered. Hidden
+   with opacity, not display, so screen readers still read it. */
+.nugget-tooltip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 0.35rem);
+  z-index: 3;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(15, 20, 30, 0.92);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.nugget-badge-license:hover ~ .nugget-tooltip {
+  opacity: 1;
+}
+
+.nugget-tooltip-title {
+  display: block;
+  font-weight: 700;
 }
 
 /* Read by screen readers, not shown. */
