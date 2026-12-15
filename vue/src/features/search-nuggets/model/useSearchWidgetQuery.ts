@@ -92,6 +92,16 @@ function pagesRemain(result: SearchResult): boolean | null {
   return null;
 }
 
+/**
+ * The last page an answer covers. Under a licence filter Moodle completes a
+ * page with the following ones: the next page to ask for comes after them.
+ */
+function lastPageOf(result: SearchResult, asked: number): number {
+  return typeof result.page === "number" && result.page > asked
+    ? result.page
+    : asked;
+}
+
 export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
   const { search, nuggets, loading, loadingMore, error, facetAggregations } =
     options;
@@ -102,7 +112,10 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
   const bucketCaptions = ref<Record<string, string>>({});
   /** "all" only while the teacher is in All Nuggets, opened from the landing. */
   const catalogueTab = ref<CatalogueTab>("producers");
-  /** The last page of the current query that arrived. */
+  /**
+   * The last page of the current query that arrived. Under a licence filter
+   * Moodle reads on past the page asked, and its answer says how far.
+   */
   const page = ref(SEARCH_FIRST_PAGE);
   const hasMore = ref(false);
   /** Facets of the current query's last unfiltered answer; null on the landing. */
@@ -160,8 +173,9 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
 
   /**
    * Take in the answer to the current query: its facets when the request was
-   * sent without a facet filter, and whether more pages remain. Returns
-   * whether the next page should follow while the end of the list is in view.
+   * sent without a facet filter, the last page it covers, and whether more
+   * pages remain. Returns whether the next page should follow while the end
+   * of the list is in view.
    */
   function applyResult(
     result: SearchResult,
@@ -172,6 +186,7 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     if (!append && sentUnfiltered && result.aggregations) {
       queryAggregations.value = result.aggregations;
     }
+    page.value = lastPageOf(result, page.value);
     const paged = pagesRemain(result);
     if (paged !== null) {
       hasMore.value = paged;

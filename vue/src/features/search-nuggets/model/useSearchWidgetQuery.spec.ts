@@ -643,6 +643,23 @@ describe("useSearchWidgetQuery", () => {
       expect(ctx.search).toHaveBeenCalledTimes(4);
     });
 
+    it("goes on after the last page Moodle read to complete a page under a licence filter", async () => {
+      const ctx = await onResults([
+        // Asked for the first page; Moodle read up to page 3 to fill it.
+        makeSearchResult([aircraft], { results_count: 9, page: 3, pages: 6 }),
+        makeSearchResult([orbital], { results_count: 9, page: 5, pages: 6 }),
+      ]);
+      expect(ctx.query.searchOptions.value.page).toBe(3);
+      expect(ctx.query.hasMore.value).toBe(true);
+      await ctx.query.loadMore();
+      expect(ctx.search.mock.calls.map((call) => call[0].page)).toEqual([
+        undefined,
+        4,
+      ]);
+      expect(ctx.nuggets.value).toEqual([aircraft, orbital]);
+      expect(ctx.query.hasMore.value).toBe(false);
+    });
+
     it("stops at the last page although NaaS announced more results than it delivers", async () => {
       const ctx = await onResults(
         [
@@ -741,6 +758,16 @@ describe("All Nuggets after the catalogue landing", () => {
     expect(facetAggregations.value).toEqual({});
     expect(query.hasMore.value).toBe(true);
     expect(query.showingBrowse.value).toBe(false);
+  });
+
+  it("goes on after the last page the landing's answer covers", async () => {
+    const { query, search } = withLanding(
+      makeSearchResult([aircraft], { results_count: 9, page: 2, pages: 4 })
+    );
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    await query.loadMore();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(lastOptions(search)?.page).toBe(3);
   });
 
   it("searches live the next time, and when the landing has no answer", async () => {
