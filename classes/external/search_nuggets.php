@@ -116,6 +116,8 @@ class search_nuggets extends naas_external_base {
      *
      * One NaaS call returns the page of Nuggets, the facets and the producers, authors
      * and domains they name; the widget gets the cards and the six facets of the catalogue.
+     * Under a licence filter the landing search reads on, so that it lists only the producers
+     * this institute may open (see {@see \mod_naas\catalogue_landing}).
      *
      * @param int $courseid
      * @param array $searchoptions
@@ -140,9 +142,10 @@ class search_nuggets extends naas_external_base {
 
         self::release_session();
         $naas = static::make_naas_client($config);
-        return \mod_naas\catalogue_filters::constrain_search_json(
+        $json = \mod_naas\catalogue_filters::constrain_search_json(
             \mod_naas\catalogue_response::search_json($naas->catalogue_search($options)),
             $config
         );
+        return \mod_naas\catalogue_landing::constrain_json($json, $options, $config, $naas);
     }
 }

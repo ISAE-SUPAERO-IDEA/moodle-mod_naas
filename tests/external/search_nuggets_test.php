@@ -315,6 +315,59 @@ final class search_nuggets_test extends \advanced_testcase {
     }
 
     /**
+     * Under a licence filter the landing search offers only the producers this institute may open,
+     * read from every Nugget NaaS found; a text search keeps NaaS's producers and asks once.
+     */
+    public function test_search_nuggets_lists_the_usable_producers_on_the_landing(): void {
+        $course = $this->log_in_as_teacher();
+        set_config('naas_structure_id', 'inst-1', 'naas');
+        set_config('naas_license_filter', \mod_naas\catalogue_filters::LICENSE_COMMERCIAL, 'naas');
+        $naas = $this->routing_client(function (string $service, array $params): string {
+            $nugget = function (string $id, string $producer, string $right): array {
+                return [
+                    'nugget_id' => $id,
+                    'managing_structures' => [$producer],
+                    'access_licences' => [
+                        ['structure_id' => 'inst-1', 'rights' => [$right]],
+                        ['structure_id' => 'inst-2', 'rights' => ['co']],
+                    ],
+                ];
+            };
+            $found = [$nugget('n-1', 'isae', 'nc'), $nugget('n-2', 'enac', 'nc'), $nugget('n-3', 'isae', 'co')];
+            // Two Nuggets a page, whatever the size asked: NaaS found two pages.
+            return json_encode(['payload' => [
+                'items' => array_slice($found, 2 * (int) ($params['page'] ?? 0), 2),
+                'aggregations' => ['producers' => ['buckets' => [
+                    ['key' => 'isae', 'docCount' => 2],
+                    ['key' => 'enac', 'docCount' => 1],
+                ]]],
+                'page' => (int) ($params['page'] ?? 0),
+                'pages' => 2,
+                'results_count' => 3,
+                'entities' => ['structures' => ['isae' => ['name' => 'ISAE-SUPAERO']]],
+            ]]);
+        });
+        $proxy = $this->proxy_using($naas);
+
+        $landing = json_decode($proxy::execute($course->id, ['page_size' => 9, 'fulltext' => '']), true)['payload'];
+
+        $this->assertSame([['key' => 'isae', 'docCount' => 1]], $landing['aggregations']['producers']['buckets']);
+        $this->assertSame(1, $landing['results_count']);
+        $this->assertSame([], $landing['items']);
+        $this->assertSame([9, \mod_naas\catalogue_landing::PAGE_SIZE, \mod_naas\catalogue_landing::PAGE_SIZE], array_map(
+            function (array $call): int {
+                return $call['params']['page_size'];
+            },
+            $naas->calls
+        ));
+
+        $search = json_decode($proxy::execute($course->id, ['page_size' => 9, 'fulltext' => 'wing']), true)['payload'];
+
+        $this->assertSame(['isae', 'enac'], array_column($search['aggregations']['producers']['buckets'], 'key'));
+        $this->assertCount(4, $naas->calls);
+    }
+
+    /**
      * A search answer that cannot be decoded is passed through.
      */
     public function test_search_nuggets_passes_an_unusable_answer_through(): void {
