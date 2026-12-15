@@ -36,6 +36,9 @@ defined('MOODLE_INTERNAL') || die();
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class behat_naas_client extends naas_client {
+    /** The one password this fake NaaS refuses, so a scenario can test a refused connection. */
+    public const WRONG_PASSWORD = 'behat-wrong-password';
+
     /** @var array|null Fixture catalogue, read once. */
     private static $catalogue = null;
 
@@ -47,9 +50,13 @@ class behat_naas_client extends naas_client {
      * @param mixed $data
      * @param array|null $params
      * @return string JSON body
-     * @throws \moodle_exception error:naas_api:not_found for anything the fixtures do not know.
+     * @throws \moodle_exception error:naas_api:not_found for anything the fixtures do not know,
+     *         error:naas_api:invalid_credentials when the configured password is WRONG_PASSWORD.
      */
     public function request_raw($protocol, $service, $data = null, $params = null): string {
+        if (($this->config->naas_password ?? '') === self::WRONG_PASSWORD) {
+            throw new \moodle_exception('error:naas_api:invalid_credentials', 'naas');
+        }
         $path = (string) parse_url($service, PHP_URL_PATH);
         $query = [];
         parse_str((string) parse_url($service, PHP_URL_QUERY), $query);

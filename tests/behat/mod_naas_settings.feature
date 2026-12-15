@@ -24,9 +24,24 @@ Feature: NaaS plugin administration settings
     And "Test connection" "button" should exist
 
   @javascript
-  Scenario: Test connection reports a result from saved settings
+  Scenario: Test connection succeeds with the settings of the page
     When I log in as "admin"
     And I navigate to "Plugins > Activity modules > Nugget" in site administration
     And I click on "Test connection" "button"
-    And I wait until "#connection-result.alert" "css_element" exists
-    Then "#connection-result" "css_element" should be visible
+    Then I should see "Connected to NaaS." in the "#connection-result" "css_element"
+
+  @javascript
+  Scenario: Test connection uses the password typed on the page before it is saved
+    When I log in as "admin"
+    And I navigate to "Plugins > Activity modules > Nugget" in site administration
+    And I click on "[data-passwordunmask='edit']" "css_element" in the "#admin-naas_password" "css_element"
+    And I set the field "API password" to "behat-wrong-password"
+    And I click on "Test connection" "button"
+    Then I should see "The credentials are incorrect." in the "#connection-result" "css_element"
+
+  @javascript
+  Scenario: Links of the help texts open in a new tab
+    When I log in as "admin"
+    And I navigate to "Plugins > Activity modules > Nugget" in site administration
+    Then "a[href='https://www.naas-edu.eu/'][target='_blank'][rel='noopener noreferrer']" "css_element" should exist
+    And "a[href^='mailto:'][target]" "css_element" should not exist in the "#adminsettings" "css_element"

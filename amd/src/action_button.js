@@ -14,10 +14,10 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Action buttons of the plugin settings page (Test connection, Refresh cache).
+ * Action buttons of the plugin settings page (Test connection).
  *
- * The button carries the web service, the result region and the string keys
- * in data attributes (see templates/admin_action_button.mustache).
+ * The button carries the web service, the result region, the string keys and
+ * the settings to send in data attributes (see templates/admin_action_button.mustache).
  *
  * @module     mod_naas/action_button
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
@@ -80,6 +80,40 @@ define('mod_naas/action_button', ['core/ajax', 'core/str'], function(Ajax, Str) 
             });
     }
 
+    /**
+     * Arguments of the web service: the settings named by data-fields, as the page
+     * shows them, saved or not.
+     *
+     * A setting without an editable field (forced in config.php) is left out, so the
+     * server keeps its saved value.
+     *
+     * @param {HTMLElement} button
+     * @return {Object}
+     */
+    function readArgs(button) {
+        if (!button.dataset.fields) {
+            return {};
+        }
+        const fields = JSON.parse(button.dataset.fields);
+        const settings = {};
+        Object.keys(fields).forEach(function(setting) {
+            // A checkbox comes after a hidden field of the same name that holds its "off" value.
+            const inputs = Array.prototype.filter.call(document.getElementsByName(fields[setting]), function(input) {
+                return input.type !== 'hidden' && !input.disabled;
+            });
+            if (!inputs.length) {
+                return;
+            }
+            const input = inputs[0];
+            if (input.type === 'checkbox') {
+                settings[setting] = input.checked ? '1' : '0';
+            } else {
+                settings[setting] = input.value;
+            }
+        });
+        return {settings: settings};
+    }
+
     return {
         /**
          * Bind one action button.
@@ -129,7 +163,7 @@ define('mod_naas/action_button', ['core/ajax', 'core/str'], function(Ajax, Str) 
 
                 Ajax.call([{
                     methodname: methodname,
-                    args: {},
+                    args: readArgs(button),
                 }])[0]
                     .then(function() {
                         return Str.get_string(button.dataset.successString, 'naas');

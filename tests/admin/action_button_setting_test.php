@@ -108,6 +108,61 @@ final class action_button_setting_test extends advanced_testcase {
     }
 
     /**
+     * A button with fields carries the name of each setting and of its form field, so the
+     * script can send the values of the page; a button without fields carries none.
+     */
+    public function test_output_names_the_form_fields_to_send(): void {
+        global $PAGE;
+
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+        $PAGE->set_context(\context_system::instance());
+        $PAGE->set_url(new \moodle_url('/admin/settings.php', ['section' => 'modsettingnaas']));
+        $action = self::button_provider()['test connection'][1];
+
+        $plain = new action_button_setting('naas/test_connection_ui', 'Test', 'Info', $action);
+        $this->assertStringNotContainsString('data-fields', $plain->output_html('', ''));
+
+        $action['fields'] = ['naas_endpoint', 'naas_password'];
+        $setting = new action_button_setting('naas/test_connection_ui', 'Test', 'Info', $action);
+        $html = $setting->output_html('', '');
+
+        $this->assertSame(1, preg_match('/data-fields="([^"]*)"/', $html, $matches));
+        $this->assertSame(
+            ['naas_endpoint' => 's_naas_naas_endpoint', 'naas_password' => 's_naas_naas_password'],
+            json_decode(html_entity_decode($matches[1], ENT_QUOTES), true)
+        );
+    }
+
+    /**
+     * The Test connection button of settings.php sends every setting the web service tests,
+     * each from the form field of a setting of the page.
+     */
+    public function test_settings_php_sends_the_settings_the_test_reads(): void {
+        global $CFG, $PAGE;
+
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+        $PAGE = new \moodle_page();
+        $PAGE->set_context(\context_system::instance());
+        $PAGE->set_url(new \moodle_url('/admin/settings.php', ['section' => 'modsettingnaas']));
+        $PAGE->set_pagetype('admin-setting-modsettingnaas');
+        $hassiteconfig = true;
+        $settings = new \admin_settingpage('modsettingnaas', 'NaaS');
+        require($CFG->dirroot . '/mod/naas/settings.php');
+
+        $html = $settings->settings->naastest_connection_ui->output_html('', '');
+        $this->assertSame(1, preg_match('/data-fields="([^"]*)"/', $html, $matches));
+        $fields = json_decode(html_entity_decode($matches[1], ENT_QUOTES), true);
+
+        $tested = \mod_naas\external\test_config::execute_parameters()->keys['settings']->keys;
+        $this->assertSame(array_keys($tested), array_keys($fields));
+        foreach ($fields as $name => $field) {
+            $this->assertSame($field, $settings->settings->{'naas' . $name}->get_full_name());
+        }
+    }
+
+    /**
      * A button without its web service or strings is a programming error.
      */
     public function test_missing_action_parameter_is_rejected(): void {

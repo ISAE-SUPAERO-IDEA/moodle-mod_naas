@@ -81,7 +81,7 @@ if ($hassiteconfig) {
     $settings->add(new \mod_naas\admin\action_button_setting(
         'naas/test_connection_ui',
         get_string('test_connection', 'naas'),
-        get_string('test_connection_information', 'naas'),
+        get_string('test_connection_page_information', 'naas'),
         [
             'buttonid' => 'testconnection',
             'resultid' => 'connection-result',
@@ -90,6 +90,11 @@ if ($hassiteconfig) {
             'pendinglabel' => get_string('connection_test_testing', 'naas'),
             'successstring' => 'connection_test_success',
             'failurestring' => 'connection_test_failed',
+            // The test uses these settings as the page shows them, saved or not.
+            'fields' => [
+                'naas_endpoint', 'naas_username', 'naas_password', 'naas_license_filter',
+                'naas_access_filter', 'naas_filter', 'naas_timeout', 'naas_ssl_noverify',
+            ],
         ]
     ));
 

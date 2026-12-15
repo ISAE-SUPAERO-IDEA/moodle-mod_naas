@@ -17,9 +17,9 @@
 {{!
     @template mod_naas/admin_action_button
 
-    Action button on the Nugget plugin administration page (Test connection,
-    Refresh cache). The mod_naas/action_button AMD module reads the data
-    attributes, calls the web service and fills the result region.
+    Action button on the Nugget plugin administration page (Test connection).
+    The mod_naas/action_button AMD module reads the data attributes, calls the
+    web service and fills the result region.
 
     Context variables required for this template:
     * buttonid - HTML id of the button
@@ -30,6 +30,10 @@
     * successstring - mod_naas string key shown on success
     * failurestring - mod_naas string key shown on failure without a message
 
+    Optional context variables for this template:
+    * fieldsjson - JSON object, setting name => name of its form field: the values
+      of these fields, saved or not, are sent to the web service
+
     Example context (json):
     {
         "buttonid": "testconnection",
@@ -38,7 +42,8 @@
         "label": "Test connection",
         "pendinglabel": "Testing…",
         "successstring": "connection_test_success",
-        "failurestring": "connection_test_failed"
+        "failurestring": "connection_test_failed",
+        "fieldsjson": "{\"naas_password\":\"s_naas_naas_password\"}"
     }
 }}
 <button type="button"
@@ -48,7 +53,8 @@
         data-result-id="{{resultid}}"
         data-success-string="{{successstring}}"
         data-failure-string="{{failurestring}}"
-        data-testing-label="{{pendinglabel}}">
+        data-testing-label="{{pendinglabel}}"
+        {{#fieldsjson}}data-fields="{{fieldsjson}}"{{/fieldsjson}}>
     {{label}}
 </button>
 <div id="{{resultid}}"

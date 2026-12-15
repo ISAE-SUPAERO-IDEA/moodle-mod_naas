@@ -32,9 +32,9 @@ require_once($CFG->libdir . '/adminlib.php');
 /**
  * Renders an action button and its result region on the plugin settings page.
  *
- * Used for "Test connection" and "Refresh cache": the button calls a web service
- * through the mod_naas/action_button AMD module, which reads everything it needs
- * from the button's data attributes.
+ * Used for "Test connection": the button calls a web service through the
+ * mod_naas/action_button AMD module, which reads everything it needs from the
+ * button's data attributes.
  *
  * @package    mod_naas
  * @copyright  2026 onwards ISAE-SUPAERO (https://www.isae-supaero.fr/)
@@ -52,7 +52,9 @@ class action_button_setting extends \admin_setting {
      * @param string $description localised long description
      * @param array $action buttonid, resultid (HTML ids), methodname (web service),
      *     label, pendinglabel (localised button texts), successstring, failurestring
-     *     (mod_naas string keys shown after the call)
+     *     (mod_naas string keys shown after the call) and, optionally, fields: names of
+     *     settings of the same plugin whose values on the page, saved or not, are sent
+     *     to the web service as its `settings` parameter
      */
     public function __construct($name, $visiblename, $description, array $action) {
         foreach (['buttonid', 'resultid', 'methodname', 'label', 'pendinglabel', 'successstring', 'failurestring'] as $key) {
@@ -105,7 +107,18 @@ class action_button_setting extends \admin_setting {
 
         $PAGE->requires->js_call_amd('mod_naas/action_button', 'init', [$this->action['buttonid']]);
 
-        $html = $OUTPUT->render_from_template('mod_naas/admin_action_button', $this->action);
+        $context = $this->action;
+        unset($context['fields']);
+        $fields = [];
+        foreach ($this->action['fields'] ?? [] as $settingname) {
+            // Name of the setting's form field, as admin_setting::get_full_name() builds it.
+            $fields[$settingname] = 's_' . $this->plugin . '_' . $settingname;
+        }
+        if ($fields) {
+            $context['fieldsjson'] = json_encode($fields);
+        }
+
+        $html = $OUTPUT->render_from_template('mod_naas/admin_action_button', $context);
 
         return format_admin_setting($this, $this->visiblename, $html, $this->description, false, '', null, $query);
     }

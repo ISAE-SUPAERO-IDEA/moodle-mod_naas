@@ -35,11 +35,40 @@ namespace mod_naas\external;
  */
 class test_config extends naas_external_base {
     /**
+     * Settings the test may receive from the settings page before they are saved:
+     * setting name => [type the setting is saved with, string key of its label].
+     *
+     * These are the settings the test search reads.
+     */
+    private const FORM_SETTINGS = [
+        'naas_endpoint' => [PARAM_URL, 'naas_settings_endpoint'],
+        'naas_username' => [PARAM_TEXT, 'naas_settings_username'],
+        'naas_password' => [PARAM_RAW, 'naas_settings_password'],
+        'naas_license_filter' => [PARAM_ALPHA, 'naas_settings_license_filter'],
+        'naas_access_filter' => [PARAM_ALPHA, 'naas_settings_access_filter'],
+        'naas_filter' => [PARAM_TEXT, 'naas_settings_filter'],
+        'naas_timeout' => [PARAM_INT, 'naas_settings_timeout'],
+        'naas_ssl_noverify' => [PARAM_BOOL, 'naas_settings_ssl_noverify'],
+    ];
+
+    /**
      * Test config parameters description.
      * @return \core_external\external_function_parameters
      */
     public static function execute_parameters(): \core_external\external_function_parameters {
-        return new \core_external\external_function_parameters([]);
+        $keys = [];
+        foreach (array_keys(self::FORM_SETTINGS) as $name) {
+            // Checked in execute(), so that a wrong value is reported with the name of its setting.
+            $keys[$name] = new \core_external\external_value(PARAM_RAW, "Value of $name to test", VALUE_OPTIONAL);
+        }
+        return new \core_external\external_function_parameters([
+            'settings' => new \core_external\external_single_structure(
+                $keys,
+                'Settings as the settings page shows them, saved or not; a setting left out keeps its saved value',
+                VALUE_DEFAULT,
+                []
+            ),
+        ]);
     }
 
     /**
@@ -57,15 +86,27 @@ class test_config extends naas_external_base {
      * fails here too, and a NaaS that does not add the entities of the catalogue says it
      * must be updated (error:naas_api:catalogue_unavailable).
      *
+     * The settings page sends the values of its form, so the administrator tests what
+     * the page shows before saving it. Nothing is saved.
+     *
+     * @param array $settings Values to test in place of the saved ones, see execute_parameters().
      * @return string the JSON encoded response.
      */
-    public static function execute() {
+    public static function execute(array $settings = []) {
+        $params = self::validate_parameters(self::execute_parameters(), ['settings' => $settings]);
+
         // Context validation.
         $context = \context_system::instance();
         self::validate_context($context);
         require_capability('mod/naas:admin', $context);
 
         $config = self::naas_config();
+        if ($params['settings']) {
+            // Unsaved values are those of the settings page, which needs this capability. Without
+            // it, a typed URL would receive the saved credentials.
+            require_capability('moodle/site:config', $context);
+            self::apply_form_settings($config, $params['settings']);
+        }
         $naas = static::make_naas_client($config);
         $options = \mod_naas\catalogue_filters::apply(['is_default_version' => 'true', 'page_size' => 1], $config);
         $raw = $naas->catalogue_search($options);
@@ -77,6 +118,36 @@ class test_config extends naas_external_base {
         }
 
         return \mod_naas\catalogue_response::search_json($raw);
+    }
+
+    /**
+     * Replace saved settings with the values of the settings page.
+     *
+     * A value is accepted when saving the page would accept it. A setting forced in
+     * config.php keeps its value, as it does when the page is saved.
+     *
+     * @param object $config Configuration given to the NaaS client, changed in place.
+     * @param array $settings Setting name => value typed on the page.
+     * @throws \moodle_exception error:invalid_param naming the setting whose value is refused
+     */
+    private static function apply_form_settings(object $config, array $settings): void {
+        global $CFG;
+        $forced = $CFG->forced_plugin_settings['naas'] ?? [];
+        foreach (self::FORM_SETTINGS as $name => [$type, $label]) {
+            if (!array_key_exists($name, $settings) || array_key_exists($name, $forced)) {
+                continue;
+            }
+            $value = (string) $settings[$name];
+            $cleaned = clean_param($value, $type);
+            if ($value === '' && $cleaned === 0) {
+                // The settings page saves an empty number as 0.
+                $value = '0';
+            }
+            if ((string) $cleaned !== $value) {
+                throw new \moodle_exception('error:invalid_param', 'naas', '', get_string($label, 'naas'));
+            }
+            $config->{$name} = $value;
+        }
     }
 
     /**

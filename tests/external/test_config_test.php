@@ -215,6 +215,227 @@ final class test_config_test extends \advanced_testcase {
     }
 
     /**
+     * Test connection uses the values the settings page sends, saved or not, and saves none of them.
+     */
+    public function test_test_config_tests_the_values_of_the_page(): void {
+        $this->resetAfterTest(true);
+        set_config('naas_endpoint', 'https://saved.example/api', 'naas');
+        set_config('naas_username', 'saved-user', 'naas');
+        set_config('naas_password', 'saved-password', 'naas');
+        set_config('naas_timeout', '10', 'naas');
+        set_config('naas_ssl_noverify', '0', 'naas');
+        $this->setAdminUser();
+        $proxy = $this->proxy_recording_config($this->searching_client());
+
+        $proxy::execute([
+            'naas_endpoint' => 'https://typed.example/api',
+            'naas_username' => 'typed-user',
+            'naas_password' => 'typed password <&>',
+            'naas_timeout' => '3',
+            'naas_ssl_noverify' => '1',
+        ]);
+
+        $this->assertSame('https://typed.example/api', $proxy::$config->naas_endpoint);
+        $this->assertSame('typed-user', $proxy::$config->naas_username);
+        $this->assertSame('typed password <&>', $proxy::$config->naas_password);
+        $this->assertSame('3', $proxy::$config->naas_timeout);
+        $this->assertSame('1', $proxy::$config->naas_ssl_noverify);
+        $this->assertSame('https://saved.example/api', get_config('naas', 'naas_endpoint'));
+        $this->assertSame('saved-user', get_config('naas', 'naas_username'));
+        $this->assertSame('saved-password', get_config('naas', 'naas_password'));
+        $this->assertSame('10', get_config('naas', 'naas_timeout'));
+        $this->assertSame('0', get_config('naas', 'naas_ssl_noverify'));
+    }
+
+    /**
+     * A setting the page does not send keeps its saved value, and so does every setting without the page.
+     */
+    public function test_test_config_keeps_the_saved_value_of_a_setting_left_out(): void {
+        $this->resetAfterTest(true);
+        set_config('naas_username', 'saved-user', 'naas');
+        set_config('naas_password', 'saved-password', 'naas');
+        $this->setAdminUser();
+        $proxy = $this->proxy_recording_config($this->searching_client());
+
+        $proxy::execute(['naas_username' => 'typed-user']);
+        $this->assertSame('typed-user', $proxy::$config->naas_username);
+        $this->assertSame('saved-password', $proxy::$config->naas_password);
+
+        $proxy::execute(['naas_password' => '']);
+        $this->assertSame('saved-user', $proxy::$config->naas_username);
+        $this->assertSame('', $proxy::$config->naas_password);
+
+        $proxy::execute();
+        $this->assertSame('saved-user', $proxy::$config->naas_username);
+        $this->assertSame('saved-password', $proxy::$config->naas_password);
+    }
+
+    /**
+     * The catalogue filters of the page go with the test search before they are saved.
+     */
+    public function test_test_config_sends_the_filters_of_the_page(): void {
+        $this->resetAfterTest(true);
+        set_config('naas_filter', "nugget:type = 'video'", 'naas');
+        $this->setAdminUser();
+        $naas = $this->searching_client();
+
+        $this->proxy_using($naas)::execute([
+            'naas_filter' => "nugget:language = 'fr'",
+            'naas_license_filter' => \mod_naas\catalogue_filters::LICENSE_COMMERCIAL,
+            'naas_access_filter' => \mod_naas\catalogue_filters::ACCESS_RESTRICTED,
+        ]);
+
+        $this->assertSame(
+            "(nugget:language = 'fr') AND (nugget:access_licences/*/rights = 'co')"
+                . " AND (nugget:access_licences/*/rights = 'ru')",
+            $naas->calls[0]['params']['nql']
+        );
+    }
+
+    /**
+     * A value the settings page would refuse to save fails the test with the name of its setting, before any request.
+     */
+    public function test_test_config_refuses_a_value_the_page_would_not_save(): void {
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+        $naas = $this->searching_client();
+        $proxy = $this->proxy_using($naas);
+
+        $refused = [
+            'NaaS API URL' => ['naas_endpoint' => 'not a url'],
+            'API username' => ['naas_username' => 'user<script>'],
+            'Request timeout (seconds)' => ['naas_timeout' => 'soon'],
+            'Commercial use' => ['naas_license_filter' => 'co-1'],
+            'Disable SSL certificate verification (development only)' => ['naas_ssl_noverify' => 'maybe'],
+        ];
+        foreach ($refused as $label => $settings) {
+            try {
+                $proxy::execute($settings);
+                $this->fail("Expected a refusal for: $label");
+            } catch (\moodle_exception $e) {
+                $this->assertSame('error:invalid_param', $e->errorcode, $label);
+                $this->assertSame('Invalid value for parameter: ' . $label, $e->getMessage());
+            }
+        }
+        $this->assertSame([], $naas->calls);
+    }
+
+    /**
+     * An empty timeout is tested as 0, the value the settings page saves for it.
+     */
+    public function test_test_config_reads_an_empty_timeout_as_zero(): void {
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+        $proxy = $this->proxy_recording_config($this->searching_client());
+
+        $proxy::execute(['naas_timeout' => '']);
+
+        $this->assertSame('0', $proxy::$config->naas_timeout);
+    }
+
+    /**
+     * A setting forced in config.php keeps its value: saving the page would not change it either.
+     */
+    public function test_test_config_keeps_a_setting_forced_in_config_php(): void {
+        global $CFG;
+        $this->resetAfterTest(true);
+        $CFG->forced_plugin_settings = ['naas' => ['naas_password' => 'forced-password']];
+        $this->setAdminUser();
+        $proxy = $this->proxy_recording_config($this->searching_client());
+
+        $proxy::execute(['naas_password' => 'typed-password', 'naas_username' => 'typed-user']);
+
+        $this->assertSame('forced-password', $proxy::$config->naas_password);
+        $this->assertSame('typed-user', $proxy::$config->naas_username);
+    }
+
+    /**
+     * A setting the test does not read is refused.
+     */
+    public function test_test_config_refuses_an_unknown_setting(): void {
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+        $naas = $this->searching_client();
+
+        try {
+            $this->proxy_using($naas)::execute(['naas_css' => 'body {}']);
+            $this->fail('An unknown setting must be refused');
+        } catch (\invalid_parameter_exception $e) {
+            $this->assertStringContainsString('naas_css', $e->debuginfo);
+        }
+        $this->assertSame([], $naas->calls);
+    }
+
+    /**
+     * Unsaved values need the capability of the settings page: a user who was only given
+     * mod/naas:admin may test the saved configuration, but cannot send the saved credentials
+     * to a URL of their choice.
+     */
+    public function test_test_config_with_unsaved_values_requires_site_config(): void {
+        $this->resetAfterTest(true);
+        $context = \context_system::instance();
+        $user = $this->getDataGenerator()->create_user();
+        $roleid = $this->getDataGenerator()->create_role();
+        assign_capability('mod/naas:admin', CAP_ALLOW, $roleid, $context->id);
+        role_assign($roleid, $user->id, $context->id);
+        $this->setUser($user);
+        $naas = $this->searching_client();
+        $proxy = $this->proxy_using($naas);
+
+        $proxy::execute();
+        $this->assertSame(['/nuggets/search'], $naas->services());
+
+        try {
+            $proxy::execute(['naas_endpoint' => 'https://elsewhere.example/api']);
+            $this->fail('Unsaved values must not be tested without moodle/site:config');
+        } catch (\required_capability_exception $e) {
+            $this->assertStringContainsString(get_capability_string('moodle/site:config'), $e->getMessage());
+        }
+        $this->assertSame(['/nuggets/search'], $naas->services());
+    }
+
+    /**
+     * Client stub answering every search with one Nugget.
+     *
+     * @return \mod_naas\routing_naas_client
+     */
+    private function searching_client(): \mod_naas\routing_naas_client {
+        return $this->routing_client(function (): string {
+            return self::SEARCH;
+        });
+    }
+
+    /**
+     * test_config subclass that uses the given stub client and keeps the configuration it was built with.
+     *
+     * @param \mod_naas\naas_client $client
+     * @return string Class name to call execute() on; its static $config is the last configuration tested
+     */
+    private function proxy_recording_config(\mod_naas\naas_client $client): string {
+        $proxy = new class extends test_config {
+            /** @var \mod_naas\naas_client|null Client returned instead of a real one. */
+            public static $client = null;
+
+            /** @var object|null Configuration the last client was asked for. */
+            public static $config = null;
+
+            /**
+             * Keep the configuration and return the stub client.
+             *
+             * @param object $config
+             * @return \mod_naas\naas_client
+             */
+            protected static function make_naas_client(object $config): \mod_naas\naas_client {
+                self::$config = $config;
+                return self::$client;
+            }
+        };
+        $proxy::$client = $client;
+        $proxy::$config = null;
+        return get_class($proxy);
+    }
+
+    /**
      * test_config subclass that uses the given stub client instead of calling NaaS.
      *
      * @param \mod_naas\naas_client $client

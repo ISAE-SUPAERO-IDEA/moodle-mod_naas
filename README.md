@@ -70,7 +70,7 @@ contact `idea.lab@isae-supaero.fr` to get your private keys.
 - `NaaS API institute ID `
 - `NaaS API password `
 
-Save the form, then use **Test connection** to check that Moodle can reach NaaS with the saved values.
+Use **Test connection** to check that Moodle can reach NaaS with the values shown on the page, saved or not, then save the form.
 
 Other optional parameters are :
 - Commercial use: hide Nuggets whose access licence for your institute is commercial (`co`) or non-commercial (`nc`). Already-added activities stay in courses.
