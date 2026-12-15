@@ -580,6 +580,12 @@ describe("NuggetSearchWidget", () => {
     await vi.advanceTimersByTimeAsync(400);
     // Only the landing has asked NaaS so far.
     expect(service.searchNuggets).toHaveBeenCalledTimes(1);
+    // The list waits as loading: no "no results" before the text is searched.
+    expect(mounted.el.querySelector(".browse-landing")).toBeNull();
+    expect(
+      mounted.el.querySelector(".nugget-grid[aria-hidden='true']")
+    ).not.toBeNull();
+    expect(mounted.el.textContent).not.toContain("returned no results");
 
     await vi.advanceTimersByTimeAsync(200);
     expect(service.searchNuggets).toHaveBeenCalledTimes(2);
@@ -589,13 +595,25 @@ describe("NuggetSearchWidget", () => {
     });
     expect(mounted.el.querySelectorAll("ul.nugget-grid > li")).toHaveLength(1);
 
-    // Clearing the field searches again with no text.
+    // Clearing the field returns to the producer cards, without a search.
     mounted.el.querySelector<HTMLButtonElement>(".search-field-clear")!.click();
     await vi.advanceTimersByTimeAsync(0);
-    expect(service.searchNuggets.mock.lastCall?.[0]).toEqual({
-      page_size: 9,
-      fulltext: "",
-    });
+    expect(mounted.el.querySelector(".browse-landing")).not.toBeNull();
+    expect(mounted.el.querySelector(".nugget-grid")).toBeNull();
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
+
+    // So does erasing the text with the keyboard, at once.
+    input.value = "aircraft";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(service.searchNuggets).toHaveBeenCalledTimes(3);
+    input.value = "";
+    input.dispatchEvent(new Event("input"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mounted.el.querySelector(".browse-landing")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mounted.el.querySelector(".browse-landing")).not.toBeNull();
+    expect(service.searchNuggets).toHaveBeenCalledTimes(3);
   });
 
   it("opens and closes the filter panel", async () => {
@@ -626,13 +644,13 @@ describe("NuggetSearchWidget", () => {
     const chip = m.el.querySelector<HTMLButtonElement>(".naas-chip__close")!;
     expect(chip.getAttribute("aria-label")).toBe("Remove filter Beginner");
 
+    // Removing the last filter returns to the producer cards, without a search.
     chip.click();
     await m.flush();
-    expect(service.searchNuggets.mock.lastCall?.[0]).toEqual({
-      page_size: 9,
-      fulltext: "",
-    });
+    expect(m.el.querySelector(".browse-landing")).not.toBeNull();
+    expect(service.searchNuggets).toHaveBeenCalledTimes(2);
     expect(m.el.querySelector(".naas-chip__close")).toBeNull();
+    expect(m.el.querySelector(".filters-toggle-badge")).toBeNull();
   });
 
   it("opens a producer from the landing and goes back to it", async () => {

@@ -129,18 +129,97 @@ describe("useSearchWidgetQuery", () => {
   it("searches typed text once typing pauses, leaving the landing", async () => {
     vi.useFakeTimers();
     const { query, search } = setup([makeSearchResult([aircraft])]);
+    expect(query.searchPending.value).toBe(false);
     query.typed.value = "wing";
     query.onInput();
     expect(query.showingBrowse.value).toBe(false);
+    // Until typing pauses, the cards on screen answer another text.
+    expect(query.searchPending.value).toBe(true);
     await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    expect(query.searchPending.value).toBe(false);
     expect(lastOptions(search)).toEqual({ page_size: 9, fulltext: "wing" });
+  });
 
-    // Once on "All", blank text still refreshes the results.
+  it("returns to the landing when the typed text is erased", async () => {
+    vi.useFakeTimers();
+    const { query, search } = setup([
+      makeSearchResult([aircraft], { results_count: 5, aggregations: levels }),
+    ]);
+    query.typed.value = "wing";
+    query.onInput();
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    expect(query.hasMore.value).toBe(true);
+
+    // Erased with the keyboard: the landing shows at once, without a search.
+    query.typed.value = "";
+    query.onInput();
+    expect(query.showingBrowse.value).toBe(true);
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    expect(query.showingBrowse.value).toBe(true);
+    expect(query.searchPending.value).toBe(false);
+    expect(query.hasMore.value).toBe(false);
+    expect(query.filterAggregations.value).toEqual({});
+    expect(search).toHaveBeenCalledTimes(1);
+
+    // The same with the clear button, and with nothing but spaces left.
+    query.typed.value = "wing";
+    query.onInput();
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    query.onClearSearch();
+    expect(query.showingBrowse.value).toBe(true);
+    query.typed.value = "wing";
+    query.onInput();
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
     query.typed.value = "  ";
     query.onInput();
     await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
-    expect(search).toHaveBeenCalledTimes(2);
+    expect(query.showingBrowse.value).toBe(true);
+    expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps a filter's results when the text is erased, then returns to the landing", async () => {
+    vi.useFakeTimers();
+    const { query, search } = setup([makeSearchResult([aircraft])]);
+    query.onBrowseSelect({ facet: "producers", value: "isae", caption: "I" });
+    query.typed.value = "wing";
+    query.onInput();
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    expect(lastOptions(search)).toEqual({
+      page_size: 9,
+      fulltext: "wing",
+      producers: ["isae"],
+    });
+
+    query.onClearSearch();
     expect(query.showingBrowse.value).toBe(false);
+    expect(lastOptions(search)).toEqual({
+      page_size: 9,
+      fulltext: "",
+      producers: ["isae"],
+    });
+    query.removeFilter("producers", "isae");
+    expect(query.showingBrowse.value).toBe(true);
+    expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it("stays in All Nuggets when its text and filters are cleared", async () => {
+    vi.useFakeTimers();
+    const { query, search } = setup([makeSearchResult([aircraft])]);
+    query.onBrowseSelect({ facet: "all", value: "", caption: "" });
+    query.typed.value = "wing";
+    query.onInput();
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    query.typed.value = "";
+    query.onInput();
+    await vi.advanceTimersByTimeAsync(TYPING_DEBOUNCE_MS);
+    expect(query.showingBrowse.value).toBe(false);
+    expect(lastOptions(search)).toEqual({ page_size: 9, fulltext: "" });
+
+    query.onFilters({ level: ["beginner"] });
+    query.clearAllFilters();
+    expect(query.showingBrowse.value).toBe(false);
+    expect(lastOptions(search)).toEqual({ page_size: 9, fulltext: "" });
+    expect(search).toHaveBeenCalledTimes(5);
   });
 
   it("stays on the landing when only spaces are typed", async () => {
@@ -181,14 +260,14 @@ describe("useSearchWidgetQuery", () => {
       level: ["beginner"],
     });
 
-    // No captions, no filters: the "All" tab stays open.
+    // No captions, no filters: back to the landing, without a search.
     query.onFilters({});
     expect(query.bucketCaptions.value).toEqual({
       fr: "French",
       beginner: "Beginner",
     });
-    expect(query.showingBrowse.value).toBe(false);
-    expect(search).toHaveBeenCalledTimes(3);
+    expect(query.showingBrowse.value).toBe(true);
+    expect(search).toHaveBeenCalledTimes(2);
   });
 
   it("removes one value of a filter, then the whole filter", () => {

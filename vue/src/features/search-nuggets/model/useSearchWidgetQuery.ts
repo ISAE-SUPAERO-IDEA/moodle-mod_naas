@@ -100,6 +100,7 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
   const debouncedTyped = ref("");
   const filters = ref<Record<string, string[]>>({});
   const bucketCaptions = ref<Record<string, string>>({});
+  /** "all" only while the teacher is in All Nuggets, opened from the landing. */
   const catalogueTab = ref<CatalogueTab>("producers");
   /** The last page of the current query that arrived. */
   const page = ref(SEARCH_FIRST_PAGE);
@@ -116,13 +117,23 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     Object.values(filters.value).reduce((sum, arr) => sum + arr.length, 0)
   );
 
-  /** The landing shows until the teacher types, filters or opens "All". */
+  /**
+   * The landing shows until the teacher types, filters or opens "All", and
+   * again once the text and the filters are cleared: only All Nuggets, opened
+   * from the landing, lists Nuggets without text or filter.
+   */
   const showingBrowse = computed(
     () =>
       catalogueTab.value === "producers" &&
       Object.keys(filters.value).length === 0 &&
       !typed.value.trim()
   );
+
+  /**
+   * The text in the field is not searched yet (typing has not paused): the
+   * cards on screen answer another text, so the list shows as loading.
+   */
+  const searchPending = computed(() => typed.value !== debouncedTyped.value);
 
   /**
    * What the filter panel offers: the facets of the current query, or the
@@ -262,8 +273,8 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
 
   /**
    * Fetch cards, from the first page, only when the grid is what the teacher
-   * is looking at. Clearing the last filter returns to the catalogue landing,
-   * which needs no list.
+   * is looking at. Clearing the text and the last filter returns to the
+   * catalogue landing, which needs no list.
    */
   function refreshResults(): void {
     if (showingBrowse.value) {
@@ -283,9 +294,6 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
   const onInput = debounce(() => {
     debouncedTyped.value = typed.value;
     page.value = SEARCH_FIRST_PAGE;
-    if (typed.value.trim() && catalogueTab.value === "producers") {
-      catalogueTab.value = "all";
-    }
     refreshResults();
   }, TYPING_DEBOUNCE_MS);
 
@@ -298,9 +306,6 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
       bucketCaptions.value = { ...bucketCaptions.value, ...captions };
     }
     page.value = SEARCH_FIRST_PAGE;
-    if (Object.keys(newFilters).length && catalogueTab.value === "producers") {
-      catalogueTab.value = "all";
-    }
     refreshResults();
   }
 
@@ -361,6 +366,7 @@ export function useSearchWidgetQuery(options: SearchWidgetQueryOptions) {
     bucketCaptions,
     activeFilterCount,
     showingBrowse,
+    searchPending,
     filterAggregations,
     searchOptions,
     hasMore,

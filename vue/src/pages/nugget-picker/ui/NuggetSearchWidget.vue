@@ -100,7 +100,7 @@
         v-model:layout="nuggetLayout"
         :failed="!!error"
         :nuggets="nuggets"
-        :loading="loading"
+        :loading="loading || searchPending"
         :loading-more="loadingMore"
         :has-more="hasMore"
         :selected-id="selectedId"
@@ -188,6 +188,7 @@ const {
   bucketCaptions,
   activeFilterCount,
   showingBrowse,
+  searchPending,
   filterAggregations,
   hasMore,
   loadMore,
