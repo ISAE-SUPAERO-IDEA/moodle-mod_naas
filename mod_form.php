@@ -172,6 +172,12 @@ class mod_naas_mod_form extends moodleform_mod {
         } else {
             $defaultvalues['completionminattemptsenabled' . $suffix] = 1;
         }
+
+        // An activity that already has a Nugget was saved with the terms ticked: they stay ticked when it is
+        // edited, including activities saved before the agreement was stored (cgu_agreement still empty).
+        if (!empty($defaultvalues['instance']) && !empty($defaultvalues['nugget_id'])) {
+            $defaultvalues['cgu_agreement'] = 1;
+        }
     }
 
     /**

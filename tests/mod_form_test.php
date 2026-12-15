@@ -227,6 +227,50 @@ final class mod_form_test extends advanced_testcase {
         $this->assertSame(5, $data['completionminattempts']);
     }
 
+    /**
+     * Editing an activity that has a Nugget shows the terms ticked, even when the agreement was never stored.
+     */
+    public function test_data_preprocessing_ticks_the_terms_of_an_activity_with_a_nugget(): void {
+        $this->resetAfterTest(true);
+
+        $form = $this->make_bare_form();
+
+        $data = ['instance' => 12, 'nugget_id' => 'nid-1', 'cgu_agreement' => null];
+        $form->data_preprocessing($data);
+        $this->assertSame(1, $data['cgu_agreement']);
+
+        // A new activity, or one without a Nugget, keeps the box for the teacher to tick.
+        $data = ['instance' => 0, 'nugget_id' => ''];
+        $form->data_preprocessing($data);
+        $this->assertArrayNotHasKey('cgu_agreement', $data);
+
+        $data = ['instance' => 12, 'nugget_id' => ''];
+        $form->data_preprocessing($data);
+        $this->assertArrayNotHasKey('cgu_agreement', $data);
+    }
+
+    /**
+     * The edit form of an activity saved without the agreement renders the terms ticked.
+     */
+    public function test_edit_form_ticks_the_terms_of_an_activity_saved_without_them(): void {
+        global $DB;
+        $this->resetAfterTest(true);
+        $this->setAdminUser();
+
+        $course = $this->getDataGenerator()->create_course();
+        $naas = $this->getDataGenerator()->create_module('naas', ['course' => $course->id, 'nugget_id' => 'nid-1']);
+        $DB->set_field('naas', 'cgu_agreement', null, ['id' => $naas->id]);
+
+        $cm = get_coursemodule_from_instance('naas', $naas->id, $course->id, false, MUST_EXIST);
+        [$cm, $context, , $data, $cw] = \get_moduleinfo_data($cm, $course);
+        $this->init_test_page($context, $course);
+        $form = new mod_naas_mod_form($data, $cw->section, $cm, $course);
+        $form->set_data($data);
+
+        $this->assertSame('1', (string) $this->mform($form)->getElement('cgu_agreement')->getChecked());
+        $this->resetDebugging();
+    }
+
     public function test_data_postprocessing_resets_min_attempts_when_locked_or_not_auto(): void {
         $this->resetAfterTest(true);
 

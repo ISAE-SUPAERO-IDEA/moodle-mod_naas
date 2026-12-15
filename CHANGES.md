@@ -18,6 +18,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 - In the Nugget picker, the "Retry" button shown after a NaaS error no longer submits the activity form
 - "Back to catalogue" after a text search shows every producer again, not only those of the search
 - In the Nugget picker, clearing the search text and the last filter returns to the producer cards of the catalogue, instead of an empty list followed by every Nugget; "All Nuggets", once opened, stays open. While the teacher types, the list shows as loading instead of "The search returned no results"
+- Editing an activity that already has a Nugget shows the terms and conditions ticked, as they were when the Nugget was first chosen: activities saved before the agreement was stored no longer ask for it again
 - The options of the filters no longer show a number of Nuggets in brackets: the NaaS count did not take the words typed in the search into account
 - "Test connection" tests the values shown on the settings page, saved or not (API URL, username, password, catalogue filters, timeout, certificate verification): a wrong password typed in the field is reported before the page is saved. Testing unsaved values needs the `moodle/site:config` capability, and a setting forced in `config.php` keeps its value
 - The links in the help texts of the settings page open in a new tab, so the values typed in the form are not lost
