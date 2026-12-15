@@ -229,7 +229,6 @@ $string['naas_settings_username'] = 'API username';
 $string['naas_settings_username_help'] = 'API username. The default is the public Open Education (OER) account, which can search openly licensed Nuggets. Replace it with your institute username for a private catalogue.';
 $string['name_display'] = 'Nugget display title';
 $string['name_help'] = 'Name of the nugget that will appear in the course section';
-$string['next_unit'] = 'Next Resource';
 $string['no_nugget'] = 'No nugget found';
 $string['nomoreattempts'] = 'No more attempts are allowed';
 $string['nonewmodules'] = 'This course has no NaaS module included.';

@@ -128,7 +128,8 @@ class widget implements renderable, templatable {
                 "preview_title" => get_string('preview_title', 'naas'),
                 "close" => get_string('closebuttontitle'),
                 "back_to_course" => get_string('back_to_course', 'naas'),
-                "next_unit" => get_string('next_unit', 'naas'),
+                // Core string, already translated by every language pack.
+                "next_unit" => get_string('activitynext', 'access'),
 
                 "show_more_nugget_button" => get_string('show_more_nugget_button', 'naas'),
                 "select_button" => get_string('select_button', 'naas'),

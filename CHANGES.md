@@ -27,6 +27,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 - A search containing square brackets (for example "ISO [9001]") is sent as typed
 - A slow NaaS answer no longer blocks the teacher's other requests (images, other tabs)
 - An invalid NaaS answer is no longer kept for a minute when a Nugget opens
+- The "Next activity" button of the completion window is translated ("Activité suivante" in French): it uses the Moodle core string instead of the plugin's "Next Resource", which language packs did not have
 - On the Nugget card, the clock of the duration badge and the lock icons take the colour of their badge or button: some themes coloured them and hid them on the dark badges
 - Moodle 5.3: "About" in the activity's navigation opens the Nugget's About dialog again (it did nothing, and the page showed a second About button). The entry now links to `#naas-about`, which the widget recognises in the React navigation of 5.3 as in the older templates
 - Under a commercial-use or access filter, the first screen of the Nugget picker offers only the producers whose Nuggets your institute may use, and "All Nuggets" only when there is at least one; when the filter leaves no Nugget, the screen says so. Until now every producer was offered and some cards opened on "The search returned no results"
