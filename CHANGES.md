@@ -17,7 +17,10 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 ### Fix
 - In the Nugget picker, the "Retry" button shown after a NaaS error no longer submits the activity form
 - "Back to catalogue" after a text search shows every producer again, not only those of the search
+- In the Nugget picker, clearing the search text and the last filter returns to the producer cards of the catalogue, instead of an empty list followed by every Nugget; "All Nuggets", once opened, stays open. While the teacher types, the list shows as loading instead of "The search returned no results"
 - The options of the filters no longer show a number of Nuggets in brackets: the NaaS count did not take the words typed in the search into account
+- "Test connection" tests the values shown on the settings page, saved or not (API URL, username, password, catalogue filters, timeout, certificate verification): a wrong password typed in the field is reported before the page is saved. Testing unsaved values needs the `moodle/site:config` capability, and a setting forced in `config.php` keeps its value
+- The links in the help texts of the settings page open in a new tab, so the values typed in the form are not lost
 - The list of Nuggets: "Replace" shows the results again from the first page, "Retry" repeats the request that failed, a failed page is no longer skipped, and the end of the list is detected (no more empty requests while scrolling)
 - A site administrator, a manager or a guest who may view the activity but is not enrolled in the course can open the Nugget again
 - When NaaS cannot be reached while an activity is saved, the form says the integration code could not be checked, instead of saying it is wrong
@@ -26,6 +29,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 - An invalid NaaS answer is no longer kept for a minute when a Nugget opens
 - On the Nugget card, the clock of the duration badge and the lock icons take the colour of their badge or button: some themes coloured them and hid them on the dark badges
 - Moodle 5.3: "About" in the activity's navigation opens the Nugget's About dialog again (it did nothing, and the page showed a second About button). The entry now links to `#naas-about`, which the widget recognises in the React navigation of 5.3 as in the older templates
+- Under a commercial-use or access filter, the first screen of the Nugget picker offers only the producers whose Nuggets your institute may use, and "All Nuggets" only when there is at least one; when the filter leaves no Nugget, the screen says so. Until now every producer was offered and some cards opened on "The search returned no results"
 
 ### Security
 - The NaaS debug log no longer prints the site configuration (it included the database and NaaS passwords)
@@ -39,14 +43,15 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 
 ### Chore
 - Supported Moodle versions declared: 4.1 to 5.3
-- The widget bundle is renamed `naas_widget-2026120401.js`, so that browsers load the new widget
+- The widget bundle is renamed `naas_widget-2026121501.js`, so that browsers load the new widget
+- Strings: `test_connection_page_information` replaces `test_connection_information`, whose meaning changed (the test reads the page, not the saved settings)
 - CI: Moodle 5.1 (PHP 8.2, PostgreSQL 16), 5.2 (PHP 8.4, PostgreSQL 16) and 5.3 (PHP 8.3, PostgreSQL 17) added to the test matrix; the other jobs keep PostgreSQL 14
 - Tests: the test data generator declares its nullable parameter (the implicit form is deprecated on PHP 8.4), the query string test no longer relies on Moodle's `arg_separator.output` (`&amp;` up to Moodle 5.1, `&` from 5.2), the duplication test uses `cmactions::duplicate()` where Moodle 5.2 deprecates `duplicate_module()`, and the access scenario reads Moodle's "activity hidden" message from its strings (reworded in Moodle 5.3)
 
 ### Upgrade notes
 - **Needs a NaaS API that accepts `include=entities` on `/api/nuggets` and `/api/nuggets/search`** (NaaS branch `feat/naas-api/moodle-catalogue`) and the Nuxeo bundle whose `nugget_search` returns up to 100 producers. Deploy NaaS first: the Nuxeo bundle, then the API, then this version
 - When NaaS cannot be reached, the catalogue shows an error with a Retry button instead of the cached copy
-- "Test connection" only tests the connection; it no longer stores anything. It now runs a catalogue search with the site filters, and says so when the NaaS server is too old to offer the catalogue (the same message replaces "Nugget not found" for teachers and learners in that case)
+- "Test connection" only tests the connection; it no longer stores anything. It now runs a catalogue search with the settings and filters shown on the page, and says so when the NaaS server is too old to offer the catalogue (the same message replaces "Nugget not found" for teachers and learners in that case)
 
 ## Version 3.1.0 (unreleased)
 
