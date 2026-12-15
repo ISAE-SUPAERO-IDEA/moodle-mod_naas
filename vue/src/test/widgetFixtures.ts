@@ -78,6 +78,7 @@ export function makeLabels(): NaasLabels {
     back_to_catalogue: "Back to the catalogue",
     browse_nugget_count: "Nuggets",
     browse_no_producers: "No producers yet.",
+    browse_no_licensed_nuggets: "No Nugget matches the licence filter.",
     rating: {
       title: "Rate this nugget",
       send: "Send",

@@ -103,6 +103,63 @@ describe("NuggetBrowseLanding", () => {
     expect(el.textContent).not.toMatch(/\d+ Nuggets/);
   });
 
+  it("offers no card when the licence filter leaves no Nugget", async () => {
+    const filtered = makeConfig({
+      license_filter: { commercial: "commercial", access: "all" },
+    });
+    const { el, props, flush } = mountLanding(
+      { resultsCount: 0, loading: true },
+      filtered
+    );
+    await flush();
+    // Still loading: the card and the skeletons hold the place.
+    expect(el.querySelector(".browse-card--all")).not.toBeNull();
+    expect(el.querySelector(".browse-empty")).toBeNull();
+
+    props.loading = false;
+    await flush();
+    expect(el.querySelector(".browse-card--all")).toBeNull();
+    expect(el.querySelector(".browse-card--producer")).toBeNull();
+    expect(el.querySelector(".browse-empty")?.textContent?.trim()).toBe(
+      "No Nugget matches the licence filter."
+    );
+  });
+
+  it("falls back to a built-in text when the licence empty-state string is missing", async () => {
+    const config = makeConfig({
+      license_filter: { commercial: "all", access: "restricted" },
+    });
+    delete config.labels.browse_no_licensed_nuggets;
+    const { el, flush } = mountLanding({ resultsCount: 0 }, config);
+    await flush();
+    expect(el.querySelector(".browse-empty")?.textContent?.trim()).toBe(
+      "No Nugget matches the licence filter set by the site administrator."
+    );
+  });
+
+  it("keeps All Nuggets under a licence filter when Nuggets have no producer", async () => {
+    const { el, flush } = mountLanding(
+      { resultsCount: 3 },
+      makeConfig({
+        license_filter: { commercial: "noncommercial", access: "all" },
+      })
+    );
+    await flush();
+    expect(el.querySelector(".browse-card--all")).not.toBeNull();
+    expect(el.querySelector(".browse-empty")?.textContent?.trim()).toBe(
+      "No producers yet."
+    );
+  });
+
+  it("keeps All Nuggets for an empty catalogue without a licence filter", async () => {
+    const { el, flush } = mountLanding({ resultsCount: 0 });
+    await flush();
+    expect(el.querySelector(".browse-card--all")).not.toBeNull();
+    expect(el.querySelector(".browse-empty")?.textContent?.trim()).toBe(
+      "No producers yet."
+    );
+  });
+
   it("names producers from the catalogue labels", async () => {
     nameIsae();
     const { el, emitted, flush } = mountLanding({

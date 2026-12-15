@@ -143,6 +143,7 @@ class widget implements renderable, templatable {
                 "back_to_catalogue" => get_string('back_to_catalogue', 'naas'),
                 "browse_nugget_count" => get_string('browse_nugget_count', 'naas'),
                 "browse_no_producers" => get_string('browse_no_producers', 'naas'),
+                "browse_no_licensed_nuggets" => get_string('browse_no_licensed_nuggets', 'naas'),
                 "retry" => get_string('retry', 'naas'),
                 "active_filters" => get_string('active_filters', 'naas'),
                 "clear_search" => get_string('clear_search', 'naas'),

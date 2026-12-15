@@ -17,7 +17,8 @@
 /**
  * Catalogue landing: All Nuggets plus producer cards.
  * Clicking All Nuggets opens the unfiltered nugget grid; a producer card
- * opens that producer's nuggets.
+ * opens that producer's nuggets. When the licence filter of the site leaves
+ * no Nugget, a sentence says so instead of cards that would open on nothing.
  *
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -27,6 +28,7 @@
   <div class="browse-landing">
     <div class="browse-grid" :aria-busy="producersLoading ? 'true' : 'false'">
       <button
+        v-if="!filteredOut"
         type="button"
         class="browse-card browse-card--all"
         @click="
@@ -118,7 +120,7 @@
         v-if="!producersLoading && producers.length === 0"
         class="browse-empty"
       >
-        {{ labels.noProducers }}
+        {{ emptyMessage }}
       </p>
     </div>
   </div>
@@ -153,6 +155,9 @@ const labels = computed(() => ({
   nuggets: config.labels.browse_nugget_count,
   noProducers:
     config.labels.browse_no_producers || "No producers in this catalogue yet.",
+  noLicensedNuggets:
+    config.labels.browse_no_licensed_nuggets ||
+    "No Nugget matches the licence filter set by the site administrator.",
 }));
 
 interface ProducerCard {
@@ -199,6 +204,23 @@ const skeletonCount = 6;
 
 // NaaS counts are wrong under a licence filter (see licenceCounts.ts): hide them.
 const showCounts = countsAreExact(config.license_filter);
+
+/**
+ * The licence filter leaves no Nugget: All Nuggets would open on an empty
+ * list. Under a filter Moodle counts the Nuggets this institute may use
+ * itself, so a total of zero means none.
+ */
+const filteredOut = computed(
+  () =>
+    !showCounts &&
+    !props.loading &&
+    resultsCount.value === 0 &&
+    producers.value.length === 0
+);
+
+const emptyMessage = computed(() =>
+  filteredOut.value ? labels.value.noLicensedNuggets : labels.value.noProducers
+);
 
 function countLabel(count: number): string {
   if (!count || !showCounts) {

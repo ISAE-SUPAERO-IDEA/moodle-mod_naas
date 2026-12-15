@@ -113,6 +113,7 @@ export interface NaasLabels {
   back_to_catalogue: string;
   browse_nugget_count: string;
   browse_no_producers?: string;
+  browse_no_licensed_nuggets?: string;
   rating: {
     title: string;
     send: string;

@@ -37,6 +37,7 @@ $string['back_to_catalogue'] = 'Back to catalogue';
 $string['back_to_course'] = 'Back to course index';
 $string['beginner'] = 'Beginner';
 $string['browse_help'] = 'Choose All Nuggets or a producer to browse.';
+$string['browse_no_licensed_nuggets'] = 'No Nugget matches the licence filter set by the site administrator.';
 $string['browse_no_producers'] = 'No producers in this catalogue yet.';
 $string['browse_nugget_count'] = 'Nuggets';
 $string['by_producers'] = 'By producers';
