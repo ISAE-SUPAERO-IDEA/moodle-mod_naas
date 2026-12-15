@@ -98,6 +98,27 @@ final class get_nugget_preview_test extends \advanced_testcase {
     }
 
     /**
+     * The preview is asked without the Nugbot, which only belongs to the activity itself.
+     */
+    public function test_get_nugget_preview_asks_for_a_preview_without_the_nugbot(): void {
+        $this->resetAfterTest(true);
+        set_config('naas_endpoint', 'http://naas.local/api', 'naas');
+        $course = $this->getDataGenerator()->create_course();
+        $user = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($user->id, $course->id, 'editingteacher');
+        $this->setUser($user);
+        $requests = [];
+        $proxy = $this->proxy_using($this->routing_client(function (string $service, array $params) use (&$requests): string {
+            $requests[] = [$service, $params];
+            return json_encode(['payload' => 'http://naas.local/preview/abc']);
+        }));
+
+        $proxy::execute($course->id, 'valid-uuid-123');
+
+        $this->assertSame([['/versions/valid-uuid-123/preview_url', ['nugbot' => 'false']]], $requests);
+    }
+
+    /**
      * Preview URLs NaaS may return.
      *
      * @return array

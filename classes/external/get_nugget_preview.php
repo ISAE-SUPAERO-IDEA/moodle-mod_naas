@@ -77,8 +77,10 @@ class get_nugget_preview extends naas_external_base {
         $config = self::naas_config();
         $naas = static::make_naas_client($config);
 
+        // A Moodle preview never shows the Nugbot: learners only meet it in the activity itself, when the
+        // site turns it on. NaaS versions that do not know the parameter ignore it.
         $url = "/versions/{$params['versionId']}/preview_url";
-        $response = self::sanitise_json_response($naas->request_raw('GET', $url));
+        $response = self::sanitise_json_response($naas->request_raw('GET', $url, null, ['nugbot' => 'false']));
 
         // The widget puts this URL in an iframe: only let a web page URL through.
         $decoded = json_decode($response, true);
