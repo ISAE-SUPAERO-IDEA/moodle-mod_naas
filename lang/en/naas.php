@@ -61,7 +61,7 @@ $string['completionminattemptsinvalid'] = 'Minimum number of attempts must be a 
 $string['completionpass'] = 'Require passing grade';
 $string['completionpass_desc'] = 'Student must achieve a passing grade to complete this activity';
 $string['completionpass_help'] = 'If enabled, this activity is considered complete when the student receives a pass grade (as specified in the Grade section of the nugget settings) or higher. Tick \'Or all available attempts completed\' to also mark the activity complete once the student has completed every allowed attempt (see \'Attempts allowed\'); that option can also be used on its own. An attempt only counts once NaaS has sent its result back to Moodle.';
-$string['connection_test_failed'] = 'Could not connect to NaaS. Save the connection settings, then try again.';
+$string['connection_test_failed'] = 'Could not connect to NaaS. Check the connection settings, then try again.';
 $string['connection_test_success'] = 'Connected to NaaS.';
 $string['connection_test_testing'] = 'Testing…';
 $string['de'] = 'German';
@@ -154,7 +154,7 @@ $string['naas_server_unexpected'] = 'Unexpected error occurred on the NaaS serve
 $string['naas_settings_about'] = 'About the Nugget plugin';
 $string['naas_settings_about_information'] = 'This page connects Moodle to the [NaaS](https://www.naas-edu.eu/) platform so teachers can add Nugget activities.
 
-The username and institute ID below default to public Open Education (OER) credentials. Enter the API password (or set the NAAS_API_PASSWORD environment variable), then save and test the connection.
+The username and institute ID below default to public Open Education (OER) credentials. Enter the API password (or set the NAAS_API_PASSWORD environment variable), test the connection, then save.
 
 For your school\'s private catalogue, request API keys from [idea.lab@isae-supaero.fr](mailto:idea.lab@isae-supaero.fr). Read the [privacy notice](https://doc.clickup.com/2594656/p/h/2f5v0-8202/267a2f1cc205119).';
 $string['naas_settings_access_filter'] = 'Restricted / unrestricted use';
@@ -200,7 +200,7 @@ $string['naas_settings_license_filter_noncommercial'] = 'Non-commercial only —
 $string['naas_settings_nugbot'] = 'Show Nugbot in Nuggets';
 $string['naas_settings_nugbot_help'] = 'When enabled, learners see the Nugbot assistant inside launched Nuggets. The setting is sent to NaaS as the LTI option feature.nugbot. Leave unchecked to hide Nugbot (the default).';
 $string['naas_settings_password'] = 'API password';
-$string['naas_settings_password_help'] = 'Password for the NaaS API. There is no default in the plugin: enter it here or set the NAAS_API_PASSWORD environment variable. Save the form before using Test connection.';
+$string['naas_settings_password_help'] = 'Password for the NaaS API. There is no default in the plugin: enter it here or set the NAAS_API_PASSWORD environment variable.';
 $string['naas_settings_privacy'] = 'Privacy';
 $string['naas_settings_privacy_information'] = 'When both options below are enabled, the learner\'s name and email are sent to NaaS so sessions can be personalised. If either option is off, learning traces stay anonymous on NaaS (anonymous mode). The data is stored on the NaaS server and is not shared with third parties.';
 $string['naas_settings_privacy_learner_mail'] = 'Send learner email to NaaS';
@@ -309,7 +309,7 @@ $string['structure_id'] = 'Structure';
 $string['sv'] = 'Swedish';
 $string['tags'] = 'Tags';
 $string['test_connection'] = 'Test connection';
-$string['test_connection_information'] = 'Tests the saved API URL, username, password, and institute ID — not values you have typed but not saved. Click Save changes first, then test.';
+$string['test_connection_page_information'] = 'Tests the connection with the values shown on this page, saved or not: API URL, username, password, catalogue filters, timeout and certificate verification. The test saves nothing: click Save changes to keep your values.';
 $string['tutorial'] = 'Tutorial';
 $string['type'] = 'Type';
 $string['unknown_author'] = 'Unknown author';
