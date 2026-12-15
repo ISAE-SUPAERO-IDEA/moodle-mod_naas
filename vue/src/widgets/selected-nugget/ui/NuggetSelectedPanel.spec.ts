@@ -99,7 +99,8 @@ describe("NuggetSelectedPanel", () => {
     const { el, emitted, flush } = mountPanel(aircraft, false);
     await flush();
     el.querySelector<HTMLButtonElement>(".nugget-clear-btn")!.click();
-    expect(emitted.replace).toHaveLength(1);
+    el.querySelector<HTMLButtonElement>(".nugget-btn-replace")!.click();
+    expect(emitted.replace).toHaveLength(2);
   });
 
   it("previews the chosen Nugget, then closes the preview", async () => {

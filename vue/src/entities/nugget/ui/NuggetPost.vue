@@ -126,6 +126,16 @@
       >
         {{ config.labels.preview_button }}
       </button>
+      <!-- The chosen card also offers Replace at the bottom, besides the × at the top. -->
+      <button
+        v-if="replaceable"
+        type="button"
+        class="nugget-btn nugget-btn-outline nugget-btn-replace"
+        :aria-describedby="titleId"
+        @click.stop="emit('ReplaceButton', nugget)"
+      >
+        {{ config.labels.replace_nugget }}
+      </button>
     </div>
 
     <NuggetAboutModal
@@ -453,6 +463,7 @@ function truncate(text: string, length: number): string {
 /* ── Footer ── */
 .nugget-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
   padding: 0.6rem 0.875rem;
@@ -515,6 +526,11 @@ function truncate(text: string, length: number): string {
   background: var(--naas-surface-hover, #f0f4ff);
   color: var(--naas-text, #1f2937);
   border-color: var(--naas-text-muted, #6c757d);
+}
+
+/* Replace takes a row of its own under About and Preview. */
+.nugget-btn-replace {
+  flex-basis: 100%;
 }
 
 /* ── Horizontal cartouche ── */

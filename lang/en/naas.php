@@ -299,6 +299,7 @@ $string['rating_title'] = 'Rate this nugget';
 $string['rating_value'] = '{$a} out of 5';
 $string['references'] = 'References';
 $string['remove_filter'] = 'Remove filter {$a}';
+$string['replace_nugget'] = 'Replace the Nugget';
 $string['reset_attempts'] = 'Delete all Nugget attempts';
 $string['reset_attempts_done'] = 'All Nugget attempts deleted';
 $string['retry'] = 'Retry';

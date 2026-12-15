@@ -60,6 +60,8 @@ export interface NaasLabels {
   nugget_search_collecting?: string;
   search: string;
   click_to_replace: string;
+  /** Text of the Replace button at the bottom of the chosen card. */
+  replace_nugget: string;
   clear_filters: string;
   show_more_authors: string;
   hide_authors: string;

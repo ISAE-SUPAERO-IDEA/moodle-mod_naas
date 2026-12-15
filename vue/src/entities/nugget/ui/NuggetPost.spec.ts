@@ -116,6 +116,7 @@ describe("NuggetPost", () => {
     const { el } = mountPost({ nugget: makeNugget() });
     expect(el.querySelector(".nugget-btn-select")).toBeNull();
     expect(el.querySelector(".nugget-clear-btn")).toBeNull();
+    expect(el.querySelector(".nugget-btn-replace")).toBeNull();
   });
 
   it("emits ReplaceButton from the clear button of the selected card", () => {
@@ -126,6 +127,17 @@ describe("NuggetPost", () => {
       "Replace the selected nugget"
     );
     clear.click();
+    expect(emitted.ReplaceButton).toEqual([[nugget]]);
+  });
+
+  it("emits ReplaceButton from the Replace button at the bottom of the selected card", () => {
+    const nugget = makeNugget();
+    const { el, emitted } = mountPost({ nugget, replaceable: true });
+    const replace = el.querySelector<HTMLButtonElement>(
+      ".nugget-footer .nugget-btn-replace"
+    )!;
+    expect(replace.textContent?.trim()).toBe("Replace the Nugget");
+    replace.click();
     expect(emitted.ReplaceButton).toEqual([[nugget]]);
   });
 

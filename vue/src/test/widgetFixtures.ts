@@ -34,6 +34,7 @@ export function makeLabels(): NaasLabels {
     nugget_search_collecting: "We are collecting nugget data, please wait.",
     search: "Search Nuggets",
     click_to_replace: "Replace the selected nugget",
+    replace_nugget: "Replace the Nugget",
     clear_filters: "Clear filters",
     show_more_authors: "Show more",
     hide_authors: "Hide",

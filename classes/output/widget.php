@@ -40,7 +40,7 @@ class widget implements renderable, templatable {
      * Version suffix of the Vue bundle shipped in assets/vue/naas_widget-<version>.js.
      * Kept in sync with BUNDLE_VERSION in vue/vite.config.ts by vue/scripts/bump-version.js.
      */
-    public const BUNDLE_VERSION = '2026121502';
+    public const BUNDLE_VERSION = '2026121503';
 
     /** @var int The nugget ID. */
     protected $nuggetid;
@@ -118,6 +118,7 @@ class widget implements renderable, templatable {
                 "nugget_search_collecting" => get_string('nugget_search_collecting', 'naas'),
                 "search" => get_string('nugget_search', 'naas'),
                 "click_to_replace" => get_string('click_to_replace', 'naas'),
+                "replace_nugget" => get_string('replace_nugget', 'naas'),
                 "clear_filters" => get_string('clear_filters', 'naas'),
                 "show_more_authors" => get_string('show_more_authors', 'naas'),
                 "hide_authors" => get_string('hide_authors', 'naas'),
