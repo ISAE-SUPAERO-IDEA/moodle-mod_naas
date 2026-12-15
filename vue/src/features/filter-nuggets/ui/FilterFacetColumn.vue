@@ -59,7 +59,7 @@
               :checked="bucket.selected"
               @change="emit('select', bucket.query_value ?? bucket.key)"
             />
-            <span>{{ optionCaption(bucket, showCounts) }}</span>
+            <span>{{ optionCaption(bucket) }}</span>
           </label>
 
           <button
@@ -82,7 +82,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useNaasConfig, countsAreExact } from "@/shared/config";
+import { useNaasConfig } from "@/shared/config";
 import {
   hasMoreAuthors,
   visibleBuckets,
@@ -105,8 +105,6 @@ const emit = defineEmits<{
 
 const config = useNaasConfig();
 const active = computed(() => hasSelectedBuckets(props.aggregation));
-// NaaS counts are wrong under a licence filter: show the labels alone.
-const showCounts = countsAreExact(config.license_filter);
 const pill = ref<HTMLButtonElement | null>(null);
 
 /** Escape closes the open list and gives the focus back to its pill. */

@@ -129,7 +129,7 @@ describe("FilterFacetColumn", () => {
     expect(boxes.map((b) => b.checked)).toEqual([true, true, false]);
   });
 
-  it("renders captions, tooltips and placeholders for unnamed values", () => {
+  it("renders names without counts, tooltips and placeholders for unnamed values", () => {
     const hash = "a".repeat(32);
     const { el } = mountColumn(
       facet("producers", [
@@ -138,23 +138,11 @@ describe("FilterFacetColumn", () => {
       ])
     );
     const rows = [...el.querySelectorAll(".filter-option")];
-    expect(rows.map((r) => r.textContent?.trim())).toEqual([
-      "ISAE (1)",
-      "… (4)",
-    ]);
+    expect(rows.map((r) => r.textContent?.trim())).toEqual(["ISAE", "…"]);
     expect(rows.map((r) => r.getAttribute("title"))).toEqual([
       "ISAE-SUPAERO",
       null,
     ]);
-  });
-
-  it("lists option names without counts while a licence filter is set", () => {
-    const { el } = mountColumn(facet("producers", [bucket("isae")]), {
-      ...naasConfig,
-      license_filter: { commercial: "all", access: "unrestricted" },
-    });
-    const rows = [...el.querySelectorAll(".filter-option")];
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["ISAE"]);
   });
 
   it("closes its open list with Escape and gives the focus back to the pill", () => {

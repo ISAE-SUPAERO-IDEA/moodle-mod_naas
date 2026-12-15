@@ -149,9 +149,9 @@ describe("NuggetSearchFilter", () => {
     );
     pill(level).click();
     await flush();
-    expect(options(level)).toEqual(["Advanced (1)", "Beginner (3)"]);
+    expect(options(level)).toEqual(["Advanced", "Beginner"]);
     // A value without a lang string is shown as "…", like an unnamed entity.
-    expect(options(column(el, "type"))).toEqual(["… (4)"]);
+    expect(options(column(el, "type"))).toEqual(["…"]);
   });
 
   it("opens one facet at a time and closes on an outside click", async () => {
@@ -259,10 +259,7 @@ describe("NuggetSearchFilter", () => {
       networkAggregations: { domains: agg(["01.02", 2], ["09", 1]) },
     });
     // An unknown domain waits for its name.
-    expect(options(column(el, "Field of study"))).toEqual([
-      "Aerospace (2)",
-      "… (1)",
-    ]);
+    expect(options(column(el, "Field of study"))).toEqual(["Aerospace", "…"]);
   });
 
   it("names producers with a tooltip and a fallback for unknown ones", () => {
@@ -273,7 +270,7 @@ describe("NuggetSearchFilter", () => {
       networkAggregations: { producers: agg([ISAE, 3], [GHOST, 1]) },
     });
     const producers = column(el, "Producers");
-    expect(options(producers)).toEqual(["ISAE (3)", "Unknown producer (1)"]);
+    expect(options(producers)).toEqual(["ISAE", "Unknown producer"]);
     const titles = [...producers.querySelectorAll(".filter-option")].map((o) =>
       o.getAttribute("title")
     );
@@ -301,7 +298,7 @@ describe("NuggetSearchFilter", () => {
     pill(authors).click();
     await flush();
     expect(options(authors)).toEqual(
-      [1, 2, 3, 4, 5, 6].map((n) => `ADA N${n} (1)`)
+      [1, 2, 3, 4, 5, 6].map((n) => `ADA N${n}`)
     );
     const more = authors.querySelector(".show-more-btn") as HTMLButtonElement;
     expect(more.textContent?.trim()).toBe("+ Show more authors");
@@ -309,7 +306,7 @@ describe("NuggetSearchFilter", () => {
     more.click();
     await flush();
     expect(options(authors)).toHaveLength(8);
-    expect(options(authors)[7]).toBe("Unknown author (1)");
+    expect(options(authors)[7]).toBe("Unknown author");
     expect(more.textContent?.trim()).toBe("− Hide authors");
 
     more.click();
@@ -323,10 +320,10 @@ describe("NuggetSearchFilter", () => {
         related_domains: agg(["01.02", 2]),
       },
     });
-    expect(options(column(el, "Field of study"))).toEqual(["… (2)"]);
+    expect(options(column(el, "Field of study"))).toEqual(["…"]);
     mergeCatalogueLabels({ domains: { "01.02": { label: "Aerospace" } } });
     await flush();
-    expect(options(column(el, "Field of study"))).toEqual(["Aerospace (2)"]);
+    expect(options(column(el, "Field of study"))).toEqual(["Aerospace"]);
   });
 
   it("keeps a facet open when new aggregations arrive", async () => {
@@ -339,6 +336,6 @@ describe("NuggetSearchFilter", () => {
     await flush();
     const level = column(el, "Level");
     expect(pill(level).classList.contains("filter-pill--open")).toBe(true);
-    expect(options(level)).toEqual(["Beginner (5)"]);
+    expect(options(level)).toEqual(["Beginner"]);
   });
 });

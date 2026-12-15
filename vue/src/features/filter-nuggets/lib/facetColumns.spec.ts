@@ -112,36 +112,19 @@ describe("buildFacetColumns", () => {
 });
 
 describe("optionCaption", () => {
-  it("uses the caption of a named value, or its label", () => {
-    expect(
-      optionCaption({
-        key: "en",
-        help: "English",
-        caption: "English (2)",
-        docCount: 2,
-      })
-    ).toBe("English (2)");
-    expect(
-      optionCaption({ key: "en", help: "English", caption: "", docCount: 2 })
-    ).toBe("English");
-  });
-
-  it("shows an ellipsis while a value has no name", () => {
-    expect(optionCaption({ key: HASH, help: HASH, docCount: 3 })).toBe("… (3)");
-    expect(optionCaption({ key: "en", docCount: 0 })).toBe("…");
-  });
-
-  it("drops the count when counts are hidden", () => {
+  it("shows the name of a value, never its count", () => {
     const named = {
       key: "en",
       help: "English",
       caption: "English (2)",
       docCount: 2,
     };
-    expect(optionCaption(named, false)).toBe("English");
-    expect(optionCaption({ key: HASH, help: HASH, docCount: 3 }, false)).toBe(
-      "…"
-    );
+    expect(optionCaption(named)).toBe("English");
+  });
+
+  it("shows an ellipsis while a value has no name", () => {
+    expect(optionCaption({ key: HASH, help: HASH })).toBe("…");
+    expect(optionCaption({ key: "en" })).toBe("…");
   });
 });
 

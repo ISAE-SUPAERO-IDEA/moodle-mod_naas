@@ -93,16 +93,16 @@ export function findFacet(
   return aggregations.find((agg) => agg.name === name);
 }
 
-/** Checkbox caption; an entity whose name is not known yet shows "…". */
+/**
+ * Checkbox caption: the value's name alone, with no Nugget count, since NaaS
+ * counts do not follow the words typed in the search. An entity whose name is
+ * not known yet shows "…".
+ */
 export function optionCaption(
-  bucket: Pick<AggregationBucket, "key" | "help" | "caption" | "docCount">,
-  showCount = true
+  bucket: Pick<AggregationBucket, "key" | "help">
 ): string {
   const label = bucket.help ?? "";
-  if (!isRawEntityLabel(label, bucket.key)) {
-    return showCount ? bucket.caption || label : label;
-  }
-  return showCount && bucket.docCount ? `… (${bucket.docCount})` : "…";
+  return isRawEntityLabel(label, bucket.key) ? "…" : label;
 }
 
 export function hasSelectedBuckets(agg: MappedAggregation): boolean {

@@ -17,6 +17,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 ### Fix
 - In the Nugget picker, the "Retry" button shown after a NaaS error no longer submits the activity form
 - "Back to catalogue" after a text search shows every producer again, not only those of the search
+- The options of the filters no longer show a number of Nuggets in brackets: the NaaS count did not take the words typed in the search into account
 - The list of Nuggets: "Replace" shows the results again from the first page, "Retry" repeats the request that failed, a failed page is no longer skipped, and the end of the list is detected (no more empty requests while scrolling)
 - A site administrator, a manager or a guest who may view the activity but is not enrolled in the course can open the Nugget again
 - When NaaS cannot be reached while an activity is saved, the form says the integration code could not be checked, instead of saying it is wrong
