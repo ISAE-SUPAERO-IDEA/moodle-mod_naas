@@ -316,7 +316,8 @@ final class search_nuggets_test extends \advanced_testcase {
 
     /**
      * Under a licence filter the landing search offers only the producers this institute may open,
-     * read from every Nugget NaaS found; a text search keeps NaaS's producers and asks once.
+     * read from every Nugget NaaS found; a text search keeps NaaS's producers. Both answers are
+     * completed with the page after the one the filter emptied.
      */
     public function test_search_nuggets_lists_the_usable_producers_on_the_landing(): void {
         $course = $this->log_in_as_teacher();
@@ -353,18 +354,30 @@ final class search_nuggets_test extends \advanced_testcase {
 
         $this->assertSame([['key' => 'isae', 'docCount' => 1]], $landing['aggregations']['producers']['buckets']);
         $this->assertSame(1, $landing['results_count']);
-        $this->assertSame([], $landing['items']);
-        $this->assertSame([9, \mod_naas\catalogue_landing::PAGE_SIZE, \mod_naas\catalogue_landing::PAGE_SIZE], array_map(
-            function (array $call): int {
-                return $call['params']['page_size'];
-            },
-            $naas->calls
-        ));
+        // The filter emptied the first page: the Nugget of the second page comes with the same answer.
+        $this->assertSame(['n-3'], array_column($landing['items'], 'nugget_id'));
+        $this->assertSame(1, $landing['page']);
+        $this->assertSame(
+            [9, 9, \mod_naas\catalogue_landing::PAGE_SIZE, \mod_naas\catalogue_landing::PAGE_SIZE],
+            array_map(
+                function (array $call): int {
+                    return $call['params']['page_size'];
+                },
+                $naas->calls
+            )
+        );
 
         $search = json_decode($proxy::execute($course->id, ['page_size' => 9, 'fulltext' => 'wing']), true)['payload'];
 
         $this->assertSame(['isae', 'enac'], array_column($search['aggregations']['producers']['buckets'], 'key'));
-        $this->assertCount(4, $naas->calls);
+        // A search is completed the same way: its two pages are read in one call of the picker.
+        $this->assertSame(['n-3'], array_column($search['items'], 'nugget_id'));
+        $this->assertSame([null, 1], array_map(
+            function (array $call): ?int {
+                return $call['params']['page'] ?? null;
+            },
+            array_slice($naas->calls, 4)
+        ));
     }
 
     /**
