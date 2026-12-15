@@ -17,6 +17,7 @@
  * Move administration-page descriptions into help buttons.
  *
  * Hover opens the note. Click pins it so links inside can be used.
+ * Web links of the descriptions open in a new tab, so a form being filled in is not lost.
  *
  * @module     mod_naas/admin_settings
  * @copyright  2026 ISAE-SUPAERO (https://www.isae-supaero.fr/)
@@ -30,6 +31,21 @@ define('mod_naas/admin_settings', [], function() {
      */
     function hasText(node) {
         return !!(node && (node.textContent || '').replace(/\s+/g, ' ').trim());
+    }
+
+    /**
+     * Make the web links of a description open in a new tab.
+     *
+     * @param {HTMLElement} node
+     */
+    function openLinksInNewTab(node) {
+        node.querySelectorAll('a[href]').forEach(function(link) {
+            if (link.protocol !== 'http:' && link.protocol !== 'https:') {
+                return;
+            }
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+        });
     }
 
     /**
@@ -77,6 +93,8 @@ define('mod_naas/admin_settings', [], function() {
                 return;
             }
             root.dataset.naasAdminHelp = '1';
+
+            root.querySelectorAll('.formsettingheading, .form-description').forEach(openLinksInNewTab);
 
             /** @type {Array} */
             var controls = [];
