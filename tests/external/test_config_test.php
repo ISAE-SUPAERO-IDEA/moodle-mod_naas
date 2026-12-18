@@ -276,6 +276,7 @@ final class test_config_test extends \advanced_testcase {
     public function test_test_config_sends_the_filters_of_the_page(): void {
         $this->resetAfterTest(true);
         set_config('naas_filter', "nugget:type = 'video'", 'naas');
+        set_config('naas_structure_id', 'inst-1', 'naas');
         $this->setAdminUser();
         $naas = $this->searching_client();
 
@@ -286,8 +287,8 @@ final class test_config_test extends \advanced_testcase {
         ]);
 
         $this->assertSame(
-            "(nugget:language = 'fr') AND (nugget:access_licences/*/rights = 'co')"
-                . " AND (nugget:access_licences/*/rights = 'ru')",
+            "(nugget:language = 'fr') AND (nugget:access_licences/*/structure_id = 'inst-1')"
+                . " AND (nugget:access_licences/*/rights = 'co') AND (nugget:access_licences/*/rights = 'ru')",
             $naas->calls[0]['params']['nql']
         );
     }

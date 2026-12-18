@@ -310,7 +310,10 @@ final class search_nuggets_test extends \advanced_testcase {
         $this->assertSame(['ok'], array_column($result['payload']['items'], 'nugget_id'));
         $this->assertSame(1, $result['payload']['results_count']);
         $this->assertSame('Aéronautique', $result['payload']['entities']['domains']['aero']['label']);
-        $this->assertSame("nugget:access_licences/*/rights = 'co'", $naas->calls[0]['params']['nql']);
+        $this->assertSame(
+            "(nugget:access_licences/*/structure_id = 'inst-1') AND (nugget:access_licences/*/rights = 'co')",
+            $naas->calls[0]['params']['nql']
+        );
         $this->assertArrayNotHasKey('license', $naas->calls[0]['params']);
     }
 

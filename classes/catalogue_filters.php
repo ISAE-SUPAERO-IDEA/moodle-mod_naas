@@ -53,6 +53,13 @@ class catalogue_filters {
     /**
      * Merge the site NQL textarea and access-licence rights into search options.
      *
+     * NaaS cannot ask that the licence of this institute carries a right: licences are not
+     * nested in its index, so a correlated `access_licences/*1/...` clause finds nothing. The
+     * clauses ask instead for a licence of this institute and for licences carrying each right,
+     * possibly different ones. Every Nugget the filter accepts is found, and few others;
+     * {@see self::constrain_search_json()} then drops those. The institute clause is left out
+     * when its id holds characters NQL would need escaped.
+     *
      * The `nql` value is left unencoded; {@see \mod_naas\naas_client::request_raw()}
      * encodes query parameters once.
      *
@@ -67,7 +74,12 @@ class catalogue_filters {
         if ($site !== '') {
             $clauses[] = $site;
         }
-        foreach (self::required_rights($config) as $right) {
+        $rights = self::required_rights($config);
+        $structureid = trim((string) ($config->naas_structure_id ?? ''));
+        if ($rights && preg_match('/^[A-Za-z0-9_-]+$/', $structureid)) {
+            $clauses[] = "nugget:access_licences/*/structure_id = '" . $structureid . "'";
+        }
+        foreach ($rights as $right) {
             $clauses[] = "nugget:access_licences/*/rights = '" . $right . "'";
         }
         if ($clauses) {

@@ -36,6 +36,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 - Moodle 5.3: "About" in the activity's navigation opens the Nugget's About dialog again (it did nothing, and the page showed a second About button). The entry now links to `#naas-about`, which the widget recognises in the React navigation of 5.3 as in the older templates
 - Under a commercial-use or access filter, the first screen of the Nugget picker offers only the producers whose Nuggets your institute may use, and "All Nuggets" only when there is at least one; when the filter leaves no Nugget, the screen says so. Until now every producer was offered and some cards opened on "The search returned no results"
 - Under a commercial-use or access filter, a list of Nuggets no longer asks NaaS page after page when the filter leaves few Nuggets: Moodle reads the following pages itself (up to 10 at a time) until the page is full, so the first Nuggets come with the first answer instead of after a row of empty ones
+- Under a commercial-use or access filter, NaaS is asked only for Nuggets that have a licence for your institute, instead of every Nugget whose licence for any institute carries the right: Moodle drops fewer of them and reads fewer pages to fill a list or the first screen. Moodle still checks the licence of your institute itself, since NaaS cannot tie the right to the institute
 
 ### Security
 - The NaaS debug log no longer prints the site configuration (it included the database and NaaS passwords)

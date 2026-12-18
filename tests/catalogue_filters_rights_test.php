@@ -76,6 +76,29 @@ final class catalogue_filters_rights_test extends \advanced_testcase {
         $this->assertSame([], $none);
     }
 
+    /**
+     * Under a licence filter NaaS is also asked for a licence of this institute; without a licence
+     * filter the institute narrows nothing, and an id NQL would need escaped is left out.
+     */
+    public function test_apply_asks_for_a_licence_of_this_institute(): void {
+        $filtered = catalogue_filters::apply([], (object) [
+            'naas_structure_id' => ' 06d37c13-6ffe-4c4a-a9e3-ac227652f98c ',
+            'naas_license_filter' => catalogue_filters::LICENSE_COMMERCIAL,
+        ]);
+        $unfiltered = catalogue_filters::apply([], (object) ['naas_structure_id' => 'isae']);
+        $unsafe = catalogue_filters::apply([], (object) [
+            'naas_structure_id' => "isae' OR 1=1",
+            'naas_access_filter' => catalogue_filters::ACCESS_RESTRICTED,
+        ]);
+
+        $this->assertSame([
+            'nql' => "(nugget:access_licences/*/structure_id = '06d37c13-6ffe-4c4a-a9e3-ac227652f98c')"
+                . " AND (nugget:access_licences/*/rights = 'co')",
+        ], $filtered);
+        $this->assertSame([], $unfiltered);
+        $this->assertSame(['nql' => "nugget:access_licences/*/rights = 'ru'"], $unsafe);
+    }
+
     #[\PHPUnit\Framework\Attributes\DataProvider('untouched_body_provider')]
     /**
      * Bodies the post-filter cannot or need not change are returned as they are.
