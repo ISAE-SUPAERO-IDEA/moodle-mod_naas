@@ -20,7 +20,7 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { reactive } from "vue";
 import NuggetCompletionModal from "./NuggetCompletionModal.vue";
 import { mountComponent, type Mounted } from "@/test/mountComponent";
@@ -69,7 +69,6 @@ describe("NuggetCompletionModal", () => {
     mounted?.unmount();
     mounted = null;
     document.body.innerHTML = "";
-    vi.useRealTimers();
   });
 
   it("hides the rating when the admin turned learner rating off", async () => {
@@ -205,51 +204,23 @@ describe("NuggetCompletionModal", () => {
     );
   });
 
-  it("closes and scrolls to the next activity on the course page", async () => {
+  it("lets the next activity link open the next activity page", async () => {
     addCourseLinks();
-    const target = document.createElement("li");
-    target.id = "module-55";
-    target.scrollIntoView = vi.fn();
-    document.body.appendChild(target);
-    vi.useFakeTimers();
-    const props = reactive({ nugget: makeNugget(), visible: true });
-    mounted = mountComponent(NuggetCompletionModal, props, providers());
-    await vi.runAllTimersAsync();
-
-    openDialog().querySelector<HTMLAnchorElement>(".nav-btn-next")!.click();
-    expect(mounted.emitted.close).toHaveLength(1);
-    vi.advanceTimersByTime(100);
-    expect(target.scrollIntoView).toHaveBeenCalledWith({
-      behavior: "smooth",
-      block: "start",
-    });
-  });
-
-  it("jumps to the next activity's anchor when it is not on this page", async () => {
-    addCourseLinks("https://moodle.test/course/view.php#section-3");
-    vi.useFakeTimers();
-    const props = reactive({ nugget: makeNugget(), visible: true });
-    mounted = mountComponent(NuggetCompletionModal, props, providers());
-    await vi.runAllTimersAsync();
-
-    openDialog().querySelector<HTMLAnchorElement>(".nav-btn-next")!.click();
-    vi.advanceTimersByTime(100);
-    expect(window.location.hash).toBe("#section-3");
-  });
-
-  it("goes back to the course when the next link names no activity", async () => {
-    window.location.hash = "";
-    const back = `${window.location.origin}${window.location.pathname}#course-top`;
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      `<div class="course-button"><a href="${back}">Course</a></div>
-       <a id="next-activity-link" href="https://moodle.test/course/view.php?section=2">Next</a>`
-    );
     const { dialog, emitted } = await openCompletion();
-
-    dialog.querySelector<HTMLAnchorElement>(".nav-btn-next")!.click();
-    expect(emitted.close).toHaveLength(1);
-    expect(window.location.href).toBe(back);
+    const next = dialog.querySelector<HTMLAnchorElement>(".nav-btn-next")!;
+    // Added after Vue's own listeners on the link, so it sees what they did; then
+    // cancelled, as jsdom cannot navigate. The dialog stops clicks from bubbling.
+    let cancelledByModal: boolean | null = null;
+    const watch = (event: Event) => {
+      cancelledByModal = event.defaultPrevented;
+      event.preventDefault();
+    };
+    next.addEventListener("click", watch);
+    next.click();
+    // The browser follows the href: nothing cancels it or keeps the learner on the Nugget.
+    expect(cancelledByModal).toBe(false);
+    expect(next.href).toBe("https://moodle.test/mod/page/view.php?id=55");
+    expect(emitted.close).toBeUndefined();
   });
 
   it("closes from the close button and the backdrop, not from the dialog", async () => {

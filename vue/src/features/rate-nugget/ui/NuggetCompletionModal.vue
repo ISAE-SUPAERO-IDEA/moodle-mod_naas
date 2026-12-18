@@ -130,7 +130,6 @@
               v-if="nextUnitLink"
               :href="nextUnitLink"
               class="nav-btn nav-btn-next"
-              @click.prevent="goToNextResource"
             >
               {{ config.labels.next_unit }}
               <i class="icon fa fa-arrow-right" />
@@ -195,28 +194,6 @@ function rate(score: number | null) {
     body: JSON.stringify({ raw: score, min: MIN_SCORE, max: MAX_SCORE }),
   });
   ratingSent.value = true;
-}
-
-function goToNextResource() {
-  emit("close");
-  // The link calling this only renders with a target.
-  /* v8 ignore next -- @preserve */
-  if (!nextUnitLink.value) return;
-
-  const idMatch = nextUnitLink.value.match(/id=(\d+)/);
-  const anchorId = idMatch
-    ? `module-${idMatch[1]}`
-    : nextUnitLink.value.match(/#([^&]*)/)?.[1];
-
-  if (anchorId) {
-    setTimeout(() => {
-      const el = document.getElementById(anchorId);
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      else window.location.hash = `#${anchorId}`;
-    }, 100);
-  } else {
-    window.location.href = backLink.value;
-  }
 }
 </script>
 

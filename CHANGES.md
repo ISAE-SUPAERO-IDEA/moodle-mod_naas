@@ -31,6 +31,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 - A slow NaaS answer no longer blocks the teacher's other requests (images, other tabs)
 - An invalid NaaS answer is no longer kept for a minute when a Nugget opens
 - The "Next activity" button of the completion window is translated ("Activité suivante" in French): it uses the Moodle core string instead of the plugin's "Next Resource", which language packs did not have
+- The "Next activity" button of the completion window opens the next activity of the course: it only added an anchor to the address and left the learner on the Nugget
 - On the Nugget card, the clock of the duration badge and the lock icons take the colour of their badge or button: some themes coloured them and hid them on the dark badges
 - Moodle 5.3: "About" in the activity's navigation opens the Nugget's About dialog again (it did nothing, and the page showed a second About button). The entry now links to `#naas-about`, which the widget recognises in the React navigation of 5.3 as in the older templates
 - Under a commercial-use or access filter, the first screen of the Nugget picker offers only the producers whose Nuggets your institute may use, and "All Nuggets" only when there is at least one; when the filter leaves no Nugget, the screen says so. Until now every producer was offered and some cards opened on "The search returned no results"
@@ -48,7 +49,7 @@ _All notable changes to the NaaS Moodle plugin will be documented in this file._
 
 ### Chore
 - Supported Moodle versions declared: 4.1 to 5.3
-- The widget bundle is renamed `naas_widget-2026121503.js`, so that browsers load the new widget
+- The widget bundle is renamed `naas_widget-2026121800.js`, so that browsers load the new widget
 - Strings: `test_connection_page_information` replaces `test_connection_information`, whose meaning changed (the test reads the page, not the saved settings)
 - CI: Moodle 5.1 (PHP 8.2, PostgreSQL 16), 5.2 (PHP 8.4, PostgreSQL 16) and 5.3 (PHP 8.3, PostgreSQL 17) added to the test matrix; the other jobs keep PostgreSQL 14
 - Tests: the test data generator declares its nullable parameter (the implicit form is deprecated on PHP 8.4), the query string test no longer relies on Moodle's `arg_separator.output` (`&amp;` up to Moodle 5.1, `&` from 5.2), the duplication test uses `cmactions::duplicate()` where Moodle 5.2 deprecates `duplicate_module()`, and the access scenario reads Moodle's "activity hidden" message from its strings (reworded in Moodle 5.3)
