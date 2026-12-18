@@ -21,6 +21,7 @@
  * @copyright (C) 2019  ISAE-SUPAERO (https://www.isae-supaero.fr/)
  * @package mod_naas
  */
+
 namespace mod_naas;
 
 /**
@@ -35,17 +36,16 @@ class naas_widget {
      * Render this NaaS widget as HTML
      * @param int $nuggetid
      * @param int $courseid
-     * @param int $cmid
+     * @param int|null $cmid Course module id, or null on the activity form of a new activity
      * @param string $component
+     * @param string $savednuggetid Nugget saved with the activity ("" for a new activity)
      * @return string
      */
-    public static function naas_widget_html($nuggetid, $courseid, $cmid, $component): string {
+    public static function naas_widget_html($nuggetid, $courseid, $cmid, $component, string $savednuggetid = ''): string {
         global $PAGE;
 
-        $widget = new \mod_naas\output\widget($nuggetid, $courseid, $cmid, $component);
-        $renderer = $PAGE->get_renderer('mod_naas');
-
-        return $renderer->render($widget);
+        $widget = new \mod_naas\output\widget($nuggetid, $courseid, $cmid, $component, $savednuggetid);
+        return $PAGE->get_renderer('mod_naas')->render($widget);
     }
 
     /**

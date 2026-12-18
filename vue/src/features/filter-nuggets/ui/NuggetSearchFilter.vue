@@ -1,0 +1,225 @@
+<!--
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+
+/**
+ * Facet filter panel — renders aggregation buckets returned by the search API.
+ *
+ * Each facet is a FilterFacetColumn; entity labels come from the catalogue
+ * labels (useFacetLabels) and the selection helpers live in facetColumns.
+ *
+ * @copyright  2024 ISAE-SUPAERO (https://www.isae-supaero.fr/)
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+-->
+<template>
+  <div v-click-outside="closeAll" class="filter-bar">
+    <div class="filter-bar-header">
+      <h3 class="filter-title">
+        {{ config.labels.metadata.filters }}
+      </h3>
+      <button
+        v-show="hasFilters"
+        type="button"
+        class="filter-clear-btn"
+        @click="clearFilters"
+      >
+        {{ config.labels.clear_filters }}
+      </button>
+    </div>
+
+    <!-- 3-column grid: one column per aggregation + skeleton placeholders while loading -->
+    <div class="filter-columns">
+      <!-- Skeleton columns while loading -->
+      <template v-if="loading && !hasAggregations">
+        <div v-for="n in 3" :key="`skel-col-${n}`" class="filter-column">
+          <FilterSkeleton />
+        </div>
+      </template>
+
+      <!-- Aggregation columns -->
+      <FilterFacetColumn
+        v-for="aggregation in aggregations"
+        :key="aggregation.name"
+        :aggregation="aggregation"
+        @toggle="toggle(aggregation)"
+        @select="(value: string) => switchFacet(aggregation, value)"
+        @toggle-authors="toggleAuthors(aggregation)"
+      />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import FilterSkeleton from "./FilterSkeleton.vue";
+import FilterFacetColumn from "./FilterFacetColumn.vue";
+import { useNaasConfig } from "@/shared/config";
+import { catalogueLabelsVersion } from "@/entities/catalogue";
+import { useFacetLabels } from "../model/useFacetLabels";
+import type { AggregationResult } from "@/shared/api";
+import type { MappedAggregation } from "../lib/searchAggregations";
+import {
+  buildFacetColumns,
+  clearSelection,
+  closeFacets,
+  collectSelection,
+  hasAnySelection,
+  syncSelection,
+} from "../lib/facetColumns";
+import { vClickOutside } from "@/shared/ui";
+
+const props = defineProps<{
+  networkAggregations: Record<string, AggregationResult>;
+  activeFilters: Record<string, string[]>;
+  loading?: boolean;
+}>();
+const emit = defineEmits<{
+  (
+    e: "filters",
+    filters: Record<string, string[]>,
+    captions: Record<string, string>
+  ): void;
+}>();
+
+const config = useNaasConfig();
+const aggregations = ref<MappedAggregation[]>([]);
+const labels = useFacetLabels();
+
+function rebuild() {
+  aggregations.value = buildFacetColumns(
+    props.networkAggregations,
+    props.activeFilters,
+    aggregations.value,
+    labels
+  );
+}
+
+watch(
+  () => props.networkAggregations,
+  () => rebuild(),
+  { deep: true, immediate: true }
+);
+
+// Names that arrive after the facets (another answer) relabel them.
+watch(catalogueLabelsVersion, () => rebuild());
+
+watch(
+  () => props.activeFilters,
+  (active) => syncSelection(aggregations.value, active),
+  { deep: true }
+);
+
+const hasAggregations = computed(() =>
+  aggregations.value.some((a) => a.buckets.length > 0)
+);
+
+const hasFilters = computed(() => hasAnySelection(aggregations.value));
+
+const loading = computed(() => !!props.loading);
+
+function switchFacet(aggregation: MappedAggregation, bucketKey: string) {
+  const bucket = aggregation.buckets.find(
+    (item) => item.key === bucketKey || item.query_value === bucketKey
+  );
+  // The column only emits keys of this aggregation's buckets.
+  /* v8 ignore next -- @preserve */
+  if (!bucket) return;
+  bucket.selected = !bucket.selected;
+  const { filters, captions } = collectSelection(aggregations.value);
+  emit("filters", filters, captions);
+}
+
+function clearFilters() {
+  clearSelection(aggregations.value);
+  emit("filters", {}, {});
+}
+
+function toggle(target: MappedAggregation) {
+  const opening = !target.visible;
+  closeFacets(aggregations.value);
+  target.visible = opening;
+}
+
+function toggleAuthors(aggregation: MappedAggregation) {
+  aggregation.showAll = !aggregation.showAll;
+}
+
+function closeAll() {
+  closeFacets(aggregations.value);
+}
+</script>
+
+<style scoped>
+/* ── Bar wrapper ── */
+.filter-bar {
+  width: 100%;
+  margin-bottom: 1.25rem;
+}
+
+.filter-bar-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.filter-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--naas-text, #1f2937);
+}
+
+/* ── 3-column grid ── */
+.filter-columns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  overflow: visible;
+}
+
+/* Also styles the FilterFacetColumn roots, which carry this scope id. */
+.filter-column {
+  position: relative;
+  min-width: 0;
+  overflow: visible;
+  z-index: 1;
+}
+
+.filter-column:has(.filter-pill--open) {
+  z-index: 3;
+}
+
+/* ── Clear all ── */
+.filter-clear-btn {
+  background: none;
+  border: 1.5px solid #dc3545;
+  border-radius: var(--naas-radius-pill, 999px);
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8125rem;
+  color: #dc3545;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--naas-transition, 0.18s ease),
+    color var(--naas-transition, 0.18s ease);
+}
+
+.filter-clear-btn:hover {
+  background: #dc3545;
+  color: #fff;
+}
+</style>
